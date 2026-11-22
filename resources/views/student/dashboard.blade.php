@@ -347,7 +347,7 @@
             <h4>Panduan Disiplin Belajar SMA Negeri Situraja</h4>
             <p>
               Motto Almamater: <em>"Kawignyan Askaraning Tyas"</em> (Pengetahuan adalah Cahaya Jiwa). 
-              Lakukan pemindaian absensi sebelum jam 07.00 WIB setiap hari sekolah. Jika kamera ponsel atau sinyal GPS mengalami kendala, segera lapor ke guru piket di lobi sekolah.
+              Lakukan pemindaian absensi sebelum jam 06.30 WIB setiap hari sekolah. Jika kamera ponsel atau sinyal GPS mengalami kendala, segera lapor ke guru piket di lobi sekolah.
             </p>
           </div>
         </div>
