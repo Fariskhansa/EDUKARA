@@ -13,11 +13,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectTo(
-            guests: '/login-siswa',
-            users: '/dashboard-siswa'
+            guests: fn (Request $request) => $request->is('guru*') || $request->is('dashboard-guru*') ? '/login-guru' : '/login-siswa',
+            users: fn (Request $request) => $request->user()?->teacher ? '/dashboard-guru' : '/dashboard-siswa'
         );
         $middleware->alias([
             'student.auth' => \App\Http\Middleware\EnsureUserIsStudent::class,
+            'teacher.auth' => \App\Http\Middleware\EnsureUserIsTeacher::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

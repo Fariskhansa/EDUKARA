@@ -24,15 +24,24 @@
       </nav>
 
       @auth
-        @if(Auth::user()->student)
+        @if(Auth::user()->teacher)
+          <a href="{{ route('teacher.dashboard') }}" class="btn btn-login-nav">
+            <i class="fa-solid fa-chalkboard-user"></i> Dashboard Guru
+          </a>
+        @elseif(Auth::user()->student)
           <a href="{{ route('student.dashboard') }}" class="btn btn-login-nav">
-            <i class="fa-solid fa-gauge-high"></i> Dashboard
+            <i class="fa-solid fa-gauge-high"></i> Dashboard Siswa
           </a>
         @endif
       @else
-        <a href="{{ route('student.login') }}" class="btn btn-login-nav">
-          <i class="fa-solid fa-arrow-right-to-bracket"></i> Login
-        </a>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <a href="{{ route('student.login') }}" class="btn btn-login-nav">
+            <i class="fa-solid fa-user-graduate"></i> Login Siswa
+          </a>
+          <a href="{{ route('teacher.login') }}" class="btn btn-login-nav" style="background:#092540;color:#ffffff;border-color:#092540;">
+            <i class="fa-solid fa-chalkboard-user"></i> Login Guru
+          </a>
+        </div>
       @endauth
 
       <button class="navbar-toggle" id="navbarToggle" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="navbarNav">
@@ -53,9 +62,18 @@
       <p class="hero-desc">Sistem Informasi Kesiswaan SMA Negeri Situraja. Kelola data absensi digital, catatan kedisiplinan, laporan, dan pemantauan siswa dalam satu platform terpadu.</p>
       <div class="hero-actions">
         @auth
-          <a href="{{ route('student.dashboard') }}" class="btn btn-primary">Buka Dashboard Siswa</a>
+          @if(Auth::user()->teacher)
+            <a href="{{ route('teacher.dashboard') }}" class="btn btn-primary">Buka Dashboard Guru</a>
+          @else
+            <a href="{{ route('student.dashboard') }}" class="btn btn-primary">Buka Dashboard Siswa</a>
+          @endif
         @else
-          <a href="{{ route('student.login') }}" class="btn btn-primary">Login</a>
+          <a href="{{ route('student.login') }}" class="btn btn-primary">
+            <i class="fa-solid fa-user-graduate"></i> Login Siswa
+          </a>
+          <a href="{{ route('teacher.login') }}" class="btn btn-outline" style="background:rgba(9,37,64,0.85);border-color:#93c5fd;color:#ffffff;">
+            <i class="fa-solid fa-chalkboard-user"></i> Login Guru
+          </a>
         @endauth
         <a href="#tentang" class="btn btn-outline">Pelajari Lebih Lanjut</a>
       </div>

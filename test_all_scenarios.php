@@ -208,8 +208,11 @@ runScenario('6. Login Berhasil Siswa Aktif & Verifikasi Data Dashboard', functio
     if (!str_contains($html, 'Kelas: <strong>X-1</strong>')) {
         throw new Exception("Kelas 'X-1' tidak ditemukan di HTML dashboard.");
     }
+    if (!str_contains($html, 'JL. KAUM NO. 14 SITURAJA - SUMEDANG 45371') || !str_contains($html, 'kirimPresensiSiswa')) {
+        throw new Exception("Modal Absensi GPS & lokasi SMAN Situraja tidak ditemukan di HTML dashboard.");
+    }
     
-    return "Siswa 'Fitri Gunawan' berhasil login, masuk dashboard dengan NIS 9926001 dan Kelas X-1 riil.";
+    return "Siswa 'Fitri Gunawan' berhasil login, masuk dashboard dengan NIS 9926001, Kelas X-1, dan modal absensi GPS SMAN Situraja.";
 });
 
 // Skenario 9: Proteksi ID Or Otorisasi Berbasis URL (Bukan dari URL Parameter)
@@ -276,6 +279,432 @@ runScenario('9. Membuka Landing Page Publik (GET /)', function() use ($app, $ker
         throw new Exception("Landing page tidak memuat identitas dan motto sekolah.");
     }
     return "Status 200 OK. Landing page memuat identitas, hero, fitur, dan navigasi login siswa.";
+});
+
+// Skenario 10: Tolak Absensi Jika Lokasi GPS Di Luar Area SMAN Situraja
+runScenario('10. Tolak Absensi Jika Titik GPS Di Luar Area SMAN Situraja', function() use ($app, $kernel) {
+    $user = \App\Models\User::find(12); // Fitri Gunawan (student_id = 1)
+    \Illuminate\Support\Facades\Auth::login($user);
+    $student = $user->student;
+
+    \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 11, 28, 6, 15, 0, 'Asia/Jakarta'));
+    \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', '2026-11-28')
+        ->delete();
+
+    $session = $app['session']->driver();
+    $session->start();
+    $token = $session->token();
+
+    // Titik GPS jauh di luar SMAN Situraja (-6.9000, 108.1000 -> > 8 km)
+    $request = Illuminate\Http\Request::create('/absensi-siswa', 'POST', [
+        '_token' => $token,
+        'latitude' => -6.9000000,
+        'longitude' => 108.1000000,
+        'accuracy' => 15.0,
+    ]);
+    $request->headers->set('Accept', 'application/json');
+    $request->setLaravelSession($session);
+    $response = $kernel->handle($request);
+
+    if ($response->getStatusCode() !== 422) {
+        throw new Exception("Seharusnya ditolak dengan 422, tetapi status: " . $response->getStatusCode());
+    }
+
+    $data = json_decode($response->getContent(), true);
+    if (!is_array($data) || empty($data['message']) || !str_contains(strtolower($data['message']), 'luar')) {
+        throw new Exception("Pesan alert lokasi di luar sekolah tidak sesuai: " . $response->getContent());
+    }
+
+    $savedCount = \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', '2026-11-28')
+        ->count();
+    if ($savedCount !== 0) {
+        throw new Exception("Data presensi seharusnya TIDAK disimpan jika GPS di luar sekolah!");
+    }
+
+    \Carbon\Carbon::setTestNow();
+    return "Status 422 Unprocessable. Sistem menolak GPS di luar radius SMAN Situraja dengan alert: '{$data['message']}'";
+});
+
+// Skenario 11: Absensi Berhasil Di Dalam Area SMAN Situraja Sebelum/Pada 06:30 WIB (Hadir Tepat Waktu)
+runScenario('11. Absensi Di Area SMAN Situraja <= 06:30 WIB Tercatat Hadir Tepat Waktu', function() use ($app, $kernel) {
+    $user = \App\Models\User::find(12); // Fitri Gunawan
+    \Illuminate\Support\Facades\Auth::login($user);
+    $student = $user->student;
+
+    \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 11, 28, 6, 25, 0, 'Asia/Jakarta'));
+    \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', '2026-11-28')
+        ->delete();
+
+    $session = $app['session']->driver();
+    $session->start();
+    $token = $session->token();
+
+    // Titik GPS di dalam SMAN Situraja (-6.8640, 108.0325)
+    $request = Illuminate\Http\Request::create('/absensi-siswa', 'POST', [
+        '_token' => $token,
+        'latitude' => -6.8640500,
+        'longitude' => 108.0325500,
+        'accuracy' => 10.5,
+    ]);
+    $request->headers->set('Accept', 'application/json');
+    $request->setLaravelSession($session);
+    $response = $kernel->handle($request);
+
+    if ($response->getStatusCode() !== 200 && $response->getStatusCode() !== 201) {
+        throw new Exception("Absensi gagal disimpan, status: " . $response->getStatusCode() . " body: " . $response->getContent());
+    }
+
+    $submission = \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', '2026-11-28')
+        ->first();
+
+    if (!$submission) {
+        throw new Exception("Data presensi tidak ditemukan di database!");
+    }
+    if ($submission->is_late !== false) {
+        throw new Exception("Seharusnya Tepat Waktu (is_late = false) pada pukul 06:25 WIB.");
+    }
+    if ($submission->geofence_flag !== 'inside' || $submission->status !== 'accepted') {
+        throw new Exception("Flag geofence atau status presensi tidak sesuai.");
+    }
+    if (!str_contains(strtoupper((string) $submission->address), 'JL. KAUM NO. 14 SITURAJA')) {
+        throw new Exception("Alamat SMAN Situraja tidak tercatat dengan benar: " . $submission->address);
+    }
+
+    \App\Models\AttendanceSubmission::where('id', $submission->id)->delete();
+    \Carbon\Carbon::setTestNow();
+    return "Presensi pukul 06:25 WIB tersimpan di DB: status='accepted', is_late=false (Tepat Waktu), jarak={$submission->distance_from_school_m}m.";
+});
+
+// Skenario 12: Absensi Di Dalam Area SMAN Situraja Lewat 06:30 WIB Tercatat Terlambat
+runScenario('12. Absensi Di Area SMAN Situraja > 06:30 WIB Tercatat Terlambat', function() use ($app, $kernel) {
+    $user = \App\Models\User::find(12); // Fitri Gunawan
+    \Illuminate\Support\Facades\Auth::login($user);
+    $student = $user->student;
+
+    \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 11, 28, 6, 35, 0, 'Asia/Jakarta'));
+    \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', '2026-11-28')
+        ->delete();
+
+    $session = $app['session']->driver();
+    $session->start();
+    $token = $session->token();
+
+    // Titik GPS di dalam SMAN Situraja (-6.8640, 108.0325)
+    $request = Illuminate\Http\Request::create('/absensi-siswa', 'POST', [
+        '_token' => $token,
+        'latitude' => -6.8640200,
+        'longitude' => 108.0325200,
+        'accuracy' => 12.0,
+    ]);
+    $request->headers->set('Accept', 'application/json');
+    $request->setLaravelSession($session);
+    $response = $kernel->handle($request);
+
+    if ($response->getStatusCode() !== 200 && $response->getStatusCode() !== 201) {
+        throw new Exception("Absensi terlambat gagal disimpan, status: " . $response->getStatusCode());
+    }
+
+    $submission = \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', '2026-11-28')
+        ->first();
+
+    if (!$submission) {
+        throw new Exception("Data presensi terlambat tidak ditemukan di database!");
+    }
+    if ($submission->is_late !== true) {
+        throw new Exception("Seharusnya tercatat Terlambat (is_late = true) pada pukul 06:35 WIB.");
+    }
+    if ($submission->status !== 'accepted') {
+        throw new Exception("Status presensi seharusnya 'accepted'.");
+    }
+
+    \App\Models\AttendanceSubmission::where('id', $submission->id)->delete();
+    \Carbon\Carbon::setTestNow();
+    return "Presensi pukul 06:35 WIB (> 06:30) tersimpan di DB dengan is_late=true (Terlambat).";
+});
+
+// Skenario 13: Cegah Duplikasi Absensi Siswa di Hari yang Sama
+runScenario('13. Cegah Duplikasi Absensi Siswa pada Hari yang Sama', function() use ($app, $kernel) {
+    $user = \App\Models\User::find(12); // Fitri Gunawan
+    \Illuminate\Support\Facades\Auth::login($user);
+    $student = $user->student;
+
+    \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 11, 28, 6, 20, 0, 'Asia/Jakarta'));
+    \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', '2026-11-28')
+        ->delete();
+
+    $session = $app['session']->driver();
+    $session->start();
+    $token = $session->token();
+
+    // Pengajuan Pertama (Berhasil)
+    $req1 = Illuminate\Http\Request::create('/absensi-siswa', 'POST', [
+        '_token' => $token,
+        'latitude' => -6.8640000,
+        'longitude' => 108.0325000,
+    ]);
+    $req1->headers->set('Accept', 'application/json');
+    $req1->setLaravelSession($session);
+    $res1 = $kernel->handle($req1);
+
+    if ($res1->getStatusCode() !== 200 && $res1->getStatusCode() !== 201) {
+        throw new Exception("Pengajuan pertama gagal: " . $res1->getStatusCode());
+    }
+
+    // Pengajuan Kedua di Hari yang Sama (Harus Ditolak 422)
+    $req2 = Illuminate\Http\Request::create('/absensi-siswa', 'POST', [
+        '_token' => $token,
+        'latitude' => -6.8640000,
+        'longitude' => 108.0325000,
+    ]);
+    $req2->headers->set('Accept', 'application/json');
+    $req2->setLaravelSession($session);
+    $res2 = $kernel->handle($req2);
+
+    if ($res2->getStatusCode() !== 422) {
+        throw new Exception("Duplikasi absensi seharusnya ditolak 422, tetapi status: " . $res2->getStatusCode());
+    }
+
+    $count = \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', '2026-11-28')
+        ->count();
+
+    \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', '2026-11-28')
+        ->delete();
+    \Carbon\Carbon::setTestNow();
+
+    if ($count !== 1) {
+        throw new Exception("Jumlah data presensi hari ini seharusnya tetap 1, ditemukan: $count");
+    }
+
+    return "Duplikasi presensi di hari yang sama ditolak (422) dan data tetap tunggal di database.";
+});
+
+// Skenario 14: Tombol Login Guru di Landing Page & Halaman Login Guru (GET /login-guru)
+runScenario('14. Tombol Login Guru di Landing Page & Halaman Login Guru (GET /login-guru)', function() use ($app, $kernel) {
+    \Illuminate\Support\Facades\Auth::logout();
+    $session = $app['session']->driver();
+    $session->start();
+
+    // Cek Landing Page memuat tombol Login Guru
+    $landReq = Illuminate\Http\Request::create('/', 'GET');
+    $landReq->setLaravelSession($session);
+    $landRes = $kernel->handle($landReq);
+    if (!str_contains($landRes->getContent(), '/login-guru') || !str_contains($landRes->getContent(), 'Login Guru')) {
+        throw new Exception("Tombol 'Login Guru' belum tersedia di Landing Page.");
+    }
+
+    // Cek Halaman Login Guru
+    $req = Illuminate\Http\Request::create('/login-guru', 'GET');
+    $req->setLaravelSession($session);
+    $res = $kernel->handle($req);
+    if ($res->getStatusCode() !== 200) {
+        throw new Exception("Halaman /login-guru gagal dimuat, status: " . $res->getStatusCode());
+    }
+    $html = $res->getContent();
+    if (!str_contains($html, 'name="nip"') || !str_contains($html, 'name="password"')) {
+        throw new Exception("Form Login Guru tidak memuat input NIP dan Password.");
+    }
+    return "Landing Page memiliki tombol Login Guru dan GET /login-guru menampilkan form NIP + Password.";
+});
+
+// Skenario 15: Login Guru Gagal (Password Salah & Guru Non-Aktif)
+runScenario('15. Validasi Login Guru Menolak Password Salah & Guru Non-Aktif', function() use ($app, $kernel) {
+    \Illuminate\Support\Facades\Auth::logout();
+    $session = $app['session']->driver();
+    $session->start();
+    $token = $session->token();
+
+    // 1. Password salah
+    $reqWrong = Illuminate\Http\Request::create('/login-guru', 'POST', [
+        '_token' => $token,
+        'nip' => '999000000000000003',
+        'password' => 'SalahPassword123',
+    ]);
+    $reqWrong->setLaravelSession($session);
+    $resWrong = $kernel->handle($reqWrong);
+    $errWrong = getFirstError($resWrong->getSession() ?? $session, 'nip');
+    if (!$errWrong) {
+        throw new Exception("Login guru dengan password salah seharusnya ditolak.");
+    }
+
+    // 2. Guru non-aktif (NIP: 999000000000000010 - Rina Marlina, is_active = 0)
+    $reqInactive = Illuminate\Http\Request::create('/login-guru', 'POST', [
+        '_token' => $token,
+        'nip' => '999000000000000010',
+        'password' => 'Dummy#2026',
+    ]);
+    $reqInactive->setLaravelSession($session);
+    $resInactive = $kernel->handle($reqInactive);
+    $errInactive = getFirstError($resInactive->getSession() ?? $session, 'nip');
+    if (!$errInactive) {
+        throw new Exception("Login guru non-aktif seharusnya ditolak.");
+    }
+
+    return "Sistem menolak kredensial salah dan guru non-aktif dengan pesan aman.";
+});
+
+// Skenario 16: Login Guru Berhasil & Buka Dashboard Guru (Semua Kelas)
+runScenario('16. Login Guru Berhasil (NIP & Password) & Akses Dashboard Guru Semua Kelas', function() use ($app, $kernel) {
+    \Illuminate\Support\Facades\Auth::logout();
+    $session = $app['session']->driver();
+    $session->start();
+    $token = $session->token();
+
+    // Login dengan guru01 (Asep Saepul Rohman, S.Pd. - NIP: 999000000000000003)
+    $req = Illuminate\Http\Request::create('/login-guru', 'POST', [
+        '_token' => $token,
+        'nip' => '999000000000000003',
+        'password' => 'Dummy#2026',
+    ]);
+    $req->setLaravelSession($session);
+    $res = $kernel->handle($req);
+
+    if ($res->getStatusCode() !== 302 || !str_contains((string) $res->headers->get('Location'), 'dashboard-guru')) {
+        throw new Exception("Setelah login guru tidak diarahkan ke /dashboard-guru.");
+    }
+
+    $dashReq = Illuminate\Http\Request::create('/dashboard-guru', 'GET');
+    $dashReq->setLaravelSession($session);
+    $dashRes = $kernel->handle($dashReq);
+
+    if ($dashRes->getStatusCode() !== 200) {
+        throw new Exception("Gagal membuka /dashboard-guru, status: " . $dashRes->getStatusCode());
+    }
+    $html = $dashRes->getContent();
+    if (!str_contains($html, 'Asep Saepul Rohman') || !str_contains($html, 'Presensi Manual Guru') || !str_contains($html, 'Pemeriksaan Wali Kelas')) {
+        throw new Exception("Konten Dashboard Guru tidak memuat identitas guru atau modul utama.");
+    }
+    if (!str_contains($html, 'X-1') || !str_contains($html, 'X-2') || !str_contains($html, 'XI-1')) {
+        throw new Exception("Dashboard Guru tidak menampilkan daftar kartu seluruh kelas.");
+    }
+
+    return "Guru 'Asep Saepul Rohman, S.Pd.' berhasil login dan Dashboard Guru menampilkan kartu rekap seluruh kelas.";
+});
+
+// Skenario 17: Alur Presensi Manual Guru (Pilih Siswa -> Isi Status -> Isi Keterangan -> Validasi -> Simpan)
+runScenario('17. Alur Presensi Manual Guru Menyimpan Presensi & Validasi ke Database', function() use ($app, $kernel) {
+    $teacherUser = \App\Models\User::find(4); // Asep Saepul Rohman, S.Pd.
+    \Illuminate\Support\Facades\Auth::login($teacherUser);
+
+    $targetDate = '2026-11-27';
+    $student = \App\Models\Student::where('nis', '9926002')->first(); // Dewi Safitri
+
+    \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', $targetDate)
+        ->delete();
+
+    $session = $app['session']->driver();
+    $session->start();
+    $token = $session->token();
+
+    $req = Illuminate\Http\Request::create('/guru/presensi-manual', 'POST', [
+        '_token' => $token,
+        'student_id' => $student->id,
+        'date' => $targetDate,
+        'attendance_type' => 'izin',
+        'notes' => 'Izin mengikuti kompetisi olimpiade sains tingkat kabupaten',
+        'is_validated' => '1',
+    ]);
+    $req->headers->set('Accept', 'application/json');
+    $req->setLaravelSession($session);
+    $res = $kernel->handle($req);
+
+    if ($res->getStatusCode() !== 200 && $res->getStatusCode() !== 201) {
+        throw new Exception("Gagal menyimpan presensi manual guru, status: " . $res->getStatusCode() . " body: " . $res->getContent());
+    }
+
+    $submission = \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', $targetDate)
+        ->first();
+
+    if (!$submission) {
+        throw new Exception("Presensi manual tidak tersimpan di tabel attendance_submissions.");
+    }
+    if ($submission->attendance_type !== 'izin' || !str_contains((string) $submission->notes, 'olimpiade')) {
+        throw new Exception("Status atau keterangan presensi manual tidak sesuai.");
+    }
+
+    $validationLog = \App\Models\AttendanceValidation::where('attendance_submission_id', $submission->id)
+        ->where('validator_id', $teacherUser->id)
+        ->first();
+    if (!$validationLog) {
+        throw new Exception("Log validasi guru belum tercatat di tabel attendance_validations.");
+    }
+
+    \App\Models\AttendanceSubmission::where('id', $submission->id)->delete();
+    return "Presensi manual siswa '{$student->full_name}' (status: izin + keterangan + validasi guru) berhasil disimpan.";
+});
+
+// Skenario 18: Alur Pemeriksaan Wali Kelas Per Kelas & Pilihan Tanggal (Lihat Rekap -> Buka Kelas & Tanggal -> Koreksi -> Simpan)
+runScenario('18. Alur Pemeriksaan Wali Kelas Per Kelas & Tanggal Menyimpan Koreksi Siswa', function() use ($app, $kernel) {
+    $teacherUser = \App\Models\User::find(4); // Asep Saepul Rohman, S.Pd.
+    \Illuminate\Support\Facades\Auth::login($teacherUser);
+
+    $classX1 = \App\Models\SchoolClass::where('name', 'X-1')->first();
+    $targetDate = '2026-11-26';
+    $student1 = \App\Models\Student::where('nis', '9926001')->first(); // Fitri Gunawan
+    $student2 = \App\Models\Student::where('nis', '9926003')->first(); // Budi Santoso
+
+    \App\Models\AttendanceSubmission::whereIn('student_id', [$student1->id, $student2->id])
+        ->whereDate('submitted_at', $targetDate)
+        ->delete();
+
+    $session = $app['session']->driver();
+    $session->start();
+    $token = $session->token();
+
+    // 1. Buka Kelas X-1 dengan Filter Tanggal
+    $viewReq = Illuminate\Http\Request::create("/dashboard-guru?class_id={$classX1->id}&date={$targetDate}", 'GET');
+    $viewReq->setLaravelSession($session);
+    $viewRes = $kernel->handle($viewReq);
+    if ($viewRes->getStatusCode() !== 200 || !str_contains($viewRes->getContent(), 'Fitri Gunawan') || !str_contains($viewRes->getContent(), $targetDate)) {
+        throw new Exception("Gagal membuka daftar siswa Kelas X-1 pada tanggal {$targetDate}.");
+    }
+
+    // 2. Simpan Pemeriksaan & Koreksi Wali Kelas untuk Kelas X-1 pada Tanggal tersebut
+    $postReq = Illuminate\Http\Request::create('/guru/pemeriksaan-kelas', 'POST', [
+        '_token' => $token,
+        'class_id' => $classX1->id,
+        'date' => $targetDate,
+        'students' => [
+            $student1->id => [
+                'attendance_type' => 'hadir',
+                'notes' => 'Hadir tepat waktu sesuai pemeriksaan wali kelas',
+            ],
+            $student2->id => [
+                'attendance_type' => 'sakit',
+                'notes' => 'Koreksi wali kelas: Surat sakit menyusul dari orang tua',
+            ],
+        ],
+    ]);
+    $postReq->headers->set('Accept', 'application/json');
+    $postReq->setLaravelSession($session);
+    $postRes = $kernel->handle($postReq);
+
+    if ($postRes->getStatusCode() !== 200 && $postRes->getStatusCode() !== 201) {
+        throw new Exception("Gagal menyimpan pemeriksaan wali kelas, status: " . $postRes->getStatusCode() . " body: " . $postRes->getContent());
+    }
+
+    $sub1 = \App\Models\AttendanceSubmission::where('student_id', $student1->id)->whereDate('submitted_at', $targetDate)->first();
+    $sub2 = \App\Models\AttendanceSubmission::where('student_id', $student2->id)->whereDate('submitted_at', $targetDate)->first();
+
+    if (!$sub1 || $sub1->attendance_type !== 'hadir') {
+        throw new Exception("Data pemeriksaan siswa 1 tidak tersimpan sebagai hadir.");
+    }
+    if (!$sub2 || $sub2->attendance_type !== 'sakit' || !str_contains((string) $sub2->notes, 'Surat sakit')) {
+        throw new Exception("Data koreksi siswa 2 tidak tersimpan sebagai sakit beserta keterangannya.");
+    }
+
+    \App\Models\AttendanceSubmission::whereIn('id', [$sub1->id, $sub2->id])->delete();
+    return "Pemeriksaan Wali Kelas X-1 pada tanggal {$targetDate} berhasil mengoreksi dan menyimpan data kehadiran siswa.";
 });
 
 echo "\n====================================================================\n";

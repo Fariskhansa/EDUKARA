@@ -4,7 +4,7 @@
 @section('body-class', 'dashboard-body')
 
 @push('styles')
-  <link rel="stylesheet" href="{{ asset('css/dashboard-siswa.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/dashboard-siswa.css') }}?v={{ filemtime(public_path('css/dashboard-siswa.css')) }}">
 @endpush
 
 @section('content')
@@ -55,11 +55,18 @@
   <main class="dashboard-main">
     <div class="container">
 
-      <!-- Notifikasi Flash Status -->
+      <!-- Notifikasi Flash Status / Error GPS -->
       @if(session('status'))
         <div class="alert alert-success" role="status">
           <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
           <span>{{ session('status') }}</span>
+        </div>
+      @endif
+
+      @if($errors->has('gps'))
+        <div class="alert alert-danger" role="alert" style="background:#fef2f2;color:#991b1b;border:1px solid #f87171;padding:12px 16px;border-radius:10px;margin-bottom:16px;display:flex;align-items:center;gap:10px;font-weight:600;">
+          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+          <span>{{ $errors->first('gps') }}</span>
         </div>
       @endif
 
@@ -106,10 +113,10 @@
                     </div>
                     <h2 class="status-heading">Kehadiran Hari Ini Sudah Tercatat</h2>
                     <p class="status-desc">
-                      Kehadiran telah disetujui guru piket. 
-                      Status: <strong>{{ $todaySubmission->is_late ? 'Terlambat' : 'Tepat Waktu' }}</strong> 
+                      Presensi kehadiran telah tersimpan di sistem. 
+                      Status: <strong>{{ $todaySubmission->is_late ? 'Terlambat' : 'Hadir (Tepat Waktu)' }}</strong> 
                       @if($todaySubmission->geofence_flag === 'inside')
-                        • Berada di area radius sekolah.
+                        • Lokasi tervalidasi di SMAN Situraja ({{ (int) round($todaySubmission->distance_from_school_m ?? 0) }}m).
                       @endif
                     </p>
                   </div>
@@ -175,25 +182,25 @@
               {{-- Kondisi 2: Belum mengajukan absensi hari ini (DEFAULT ACTION) --}}
               <div class="status-indicator status-indicator--notyet">
                 <div class="status-icon-wrap status-icon-wrap--primary">
-                  <i class="fa-solid fa-qrcode"></i>
+                  <i class="fa-solid fa-location-crosshairs"></i>
                 </div>
                 <div class="status-text-wrap">
                   <div class="status-header-line">
                     <span class="status-pill status-pill--alert">
                       <i class="fa-solid fa-circle-dot"></i> Belum Melakukan Absensi
                     </span>
-                    <span class="status-time">Sesi Masuk Aktif</span>
+                    <span class="status-time">Sesi Masuk Aktif (Batas 06.30 WIB)</span>
                   </div>
                   <h2 class="status-heading">Catat Kehadiran Sekarang</h2>
                   <p class="status-desc">
-                    Pindai QR Code kelas aktif di ruang kelas <strong>{{ $currentClass ? $currentClass->name : 'X-1' }}</strong> sebelum batas toleransi jam pelajaran berakhir.
+                    Pastikan berada di lingkungan <strong>SMAN Situraja</strong> (Jl. Kaum No. 14 Situraja) kelas <strong>{{ $currentClass ? $currentClass->name : 'X-1' }}</strong>. Presensi lewat pukul 06.30 WIB otomatis tercatat Terlambat.
                   </p>
                 </div>
               </div>
 
               <div class="today-action-cta">
                 <button type="button" class="btn btn-action-primary" onclick="bukaModalAbsensi()">
-                  <i class="fa-solid fa-qrcode"></i> Mulai Absensi Siswa
+                  <i class="fa-solid fa-location-dot"></i> Mulai Absensi Siswa
                 </button>
                 <span class="cta-note"><i class="fa-solid fa-location-dot"></i> Pastikan GPS ponsel aktif di lingkungan sekolah</span>
               </div>
@@ -357,34 +364,75 @@
   </main>
 
   <!-- ============================================================
-       MODAL DIALOG 1: MODUL PEMINDAI ABSENSI QR
+       MODAL DIALOG 1: MENU PRESENSI KEHADIRAN SISWA (GPS + WAKTU SERVER)
        ============================================================ -->
   <dialog id="modalAbsensi" class="app-dialog">
     <div class="dialog-content">
       <div class="dialog-header">
-        <h3><i class="fa-solid fa-qrcode text-primary"></i> Pemindai Absensi Siswa</h3>
-        <button type="button" class="btn-close-dialog" onclick="document.getElementById('modalAbsensi').close()" aria-label="Tutup">
+        <h3><i class="fa-solid fa-location-dot text-primary"></i> Presensi Kehadiran Siswa</h3>
+        <button type="button" class="btn-close-dialog" onclick="tutupModalAbsensi()" aria-label="Tutup">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
+
       <div class="dialog-body">
-        <div class="qr-scanner-placeholder">
-          <div class="scanner-frame">
-            <i class="fa-solid fa-camera fa-2x"></i>
-            <div class="scanner-line"></div>
+        <!-- Info Siswa & Waktu Server -->
+        <div class="attendance-time-banner" style="display:flex;justify-content:space-between;align-items:center;background:#f1f5f9;padding:12px 16px;border-radius:10px;margin-bottom:14px;gap:12px;flex-wrap:wrap;">
+          <div>
+            <span style="font-size:0.7rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.04em;display:block;">Waktu Server (WIB)</span>
+            <strong id="serverTimeClock" style="font-size:1.3rem;font-weight:800;color:#092540;">{{ $schoolConfig['server_time_display'] ?? now('Asia/Jakarta')->format('H:i:s') }} WIB</strong>
+            <span style="font-size:0.75rem;color:#64748b;display:block;">Batas Tepat Waktu: <strong>06.30 WIB</strong></span>
           </div>
-          <h4>Pemindai Kamera Siap Diintegrasikan</h4>
-          <p>
-            Modul pemindaian QR Code kelas sedang disiapkan untuk tahap implementasi modul absensi kamera & geolokasi GPS berikutnya.
-          </p>
-          <div class="scanner-rules">
-            <small><i class="fa-solid fa-check text-success"></i> NIS Aktif: <strong>{{ $student->nis }}</strong> ({{ $student->full_name }})</small><br>
-            <small><i class="fa-solid fa-check text-success"></i> Kelas Terdaftar: <strong>{{ $currentClass ? $currentClass->name : 'X-1' }}</strong></small>
+          <div style="text-align:right;">
+            <span style="font-size:0.7rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.04em;display:block;margin-bottom:4px;">Status Kehadiran</span>
+            <span id="serverStatusBadge" class="status-pill status-pill--success" style="font-size:0.775rem;">
+              <i class="fa-solid fa-clock"></i> Memeriksa Waktu...
+            </span>
           </div>
         </div>
+
+        <!-- Informasi Lokasi Sekolah Acuan -->
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:0.8rem;color:#334155;">
+          <div style="font-weight:700;color:#092540;margin-bottom:2px;">
+            <i class="fa-solid fa-school text-primary"></i> Titik Lokasi Validasi: {{ $schoolConfig['name'] ?? 'SMAN SITURAJA' }}
+          </div>
+          <div style="font-size:0.75rem;color:#475569;line-height:1.4;">
+            {{ $schoolConfig['address'] ?? 'JL. KAUM NO. 14 SITURAJA - SUMEDANG 45371, Situraja, Kec. Situraja, Kab. Sumedang, Jawa Barat, 45371' }}
+          </div>
+        </div>
+
+        <!-- Box Status Pengambilan & Validasi GPS -->
+        <div id="gpsStatusBox" style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:10px;padding:14px;margin-bottom:14px;transition:all 0.2s ease;">
+          <div style="display:flex;align-items:flex-start;gap:10px;">
+            <div id="gpsStatusIcon" style="font-size:1.25rem;color:#1e73be;margin-top:2px;">
+              <i class="fa-solid fa-spinner fa-spin"></i>
+            </div>
+            <div style="flex:1;">
+              <strong id="gpsStatusTitle" style="display:block;font-size:0.9rem;color:#1e3a8a;margin-bottom:4px;">
+                Mengambil Titik Lokasi GPS...
+              </strong>
+              <p id="gpsStatusDesc" style="margin:0;font-size:0.8rem;color:#1e40af;line-height:1.45;">
+                Mohon izinkan akses lokasi pada browser untuk memvalidasi posisi terhadap SMAN Situraja.
+              </p>
+              <div id="gpsCoordsInfo" style="margin-top:6px;font-size:0.725rem;color:#475569;display:none;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Identitas Siswa -->
+        <div style="display:flex;justify-content:space-between;font-size:0.775rem;color:#475569;background:#f8fafc;padding:8px 12px;border-radius:8px;border:1px solid #e2e8f0;">
+          <span><i class="fa-solid fa-user-check text-success"></i> <strong>{{ $student->full_name }}</strong> ({{ $student->nis }})</span>
+          <span>Kelas: <strong>{{ $currentClass ? $currentClass->name : 'X-1' }}</strong></span>
+        </div>
       </div>
-      <div class="dialog-footer">
-        <button type="button" class="btn btn-secondary" onclick="document.getElementById('modalAbsensi').close()">Tutup</button>
+
+      <div class="dialog-footer" style="display:flex;justify-content:space-between;gap:10px;margin-top:18px;">
+        <button type="button" class="btn btn-secondary" id="btnRefreshGps" onclick="ambilLokasiGps()" style="display:inline-flex;align-items:center;gap:6px;">
+          <i class="fa-solid fa-arrows-rotate"></i> Perbarui GPS
+        </button>
+        <button type="button" class="btn btn-action-primary" id="btnKirimPresensi" onclick="kirimPresensiSiswa()" disabled style="flex:1;justify-content:center;padding:10px 18px;font-size:0.9rem;opacity:0.6;cursor:not-allowed;">
+          <i class="fa-solid fa-lock"></i> Menunggu Validasi GPS
+        </button>
       </div>
     </div>
   </dialog>
@@ -536,14 +584,273 @@
 
 @push('scripts')
 <script>
+  const SCHOOL_CONFIG = @json($schoolConfig);
+  const ATTENDANCE_SUBMIT_URL = "{{ route('student.attendance.submit') }}";
+  const CSRF_TOKEN = "{{ csrf_token() }}";
+
+  let currentGpsState = {
+    latitude: null,
+    longitude: null,
+    accuracy: null,
+    distanceMeters: null,
+    isInsideSchool: false,
+  };
+
+  // Sinkronisasi jam server (WIB)
+  const clientLoadTimeMs = Date.now();
+  const initialServerTimeMs = Number(SCHOOL_CONFIG.server_timestamp_ms || Date.now());
+  let serverClockInterval = null;
+
+  function getCurrentServerDateWib() {
+    const elapsed = Date.now() - clientLoadTimeMs;
+    return new Date(initialServerTimeMs + elapsed);
+  }
+
+  function updateServerTimeUi() {
+    const nowServer = getCurrentServerDateWib();
+    const formatter = new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+    const parts = formatter.formatToParts(nowServer);
+    const h = parts.find(p => p.type === 'hour')?.value || '00';
+    const m = parts.find(p => p.type === 'minute')?.value || '00';
+    const s = parts.find(p => p.type === 'second')?.value || '00';
+
+    const clockEl = document.getElementById('serverTimeClock');
+    if (clockEl) {
+      clockEl.textContent = `${h}:${m}:${s} WIB`;
+    }
+
+    const totalSeconds = parseInt(h, 10) * 3600 + parseInt(m, 10) * 60 + parseInt(s, 10);
+    const cutoffSeconds = 6 * 3600 + 30 * 60; // 06:30:00 WIB
+    const isLateNow = totalSeconds > cutoffSeconds;
+
+    const badgeEl = document.getElementById('serverStatusBadge');
+    if (badgeEl) {
+      if (isLateNow) {
+        badgeEl.className = 'status-pill status-pill--warning';
+        badgeEl.innerHTML = '<i class="fa-solid fa-clock"></i> Terlambat (&gt; 06.30)';
+      } else {
+        badgeEl.className = 'status-pill status-pill--success';
+        badgeEl.innerHTML = '<i class="fa-solid fa-check"></i> Hadir (Tepat Waktu)';
+      }
+    }
+  }
+
+  function hitungJarakMeter(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const toRad = deg => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round(R * c * 100) / 100;
+  }
+
+  function setGpsUiLoading() {
+    const box = document.getElementById('gpsStatusBox');
+    const icon = document.getElementById('gpsStatusIcon');
+    const title = document.getElementById('gpsStatusTitle');
+    const desc = document.getElementById('gpsStatusDesc');
+    const coords = document.getElementById('gpsCoordsInfo');
+    const btn = document.getElementById('btnKirimPresensi');
+
+    box.style.background = '#eff6ff';
+    box.style.borderColor = '#bfdbfe';
+    icon.style.color = '#1e73be';
+    icon.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    title.style.color = '#1e3a8a';
+    title.textContent = 'Mengambil Titik Lokasi GPS...';
+    desc.style.color = '#1e40af';
+    desc.textContent = 'Memeriksa posisi perangkat terhadap lokasi SMAN Situraja (Jl. Kaum No. 14 Situraja)...';
+    coords.style.display = 'none';
+
+    btn.disabled = true;
+    btn.style.opacity = '0.6';
+    btn.style.cursor = 'not-allowed';
+    btn.innerHTML = '<i class="fa-solid fa-lock"></i> Memvalidasi Lokasi...';
+  }
+
+  function setGpsUiValid(lat, lng, accuracy, distance) {
+    const box = document.getElementById('gpsStatusBox');
+    const icon = document.getElementById('gpsStatusIcon');
+    const title = document.getElementById('gpsStatusTitle');
+    const desc = document.getElementById('gpsStatusDesc');
+    const coords = document.getElementById('gpsCoordsInfo');
+    const btn = document.getElementById('btnKirimPresensi');
+
+    box.style.background = '#f0fdf4';
+    box.style.borderColor = '#86efac';
+    icon.style.color = '#16a34a';
+    icon.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+    title.style.color = '#14532d';
+    title.textContent = 'Lokasi Valid — Berada di Area SMAN Situraja';
+    desc.style.color = '#166534';
+    desc.innerHTML = `Titik GPS berada di dalam lingkungan sekolah (Jarak: <strong>${Math.round(distance)} meter</strong> dari batas radius ${SCHOOL_CONFIG.radius_m} meter).`;
+    coords.style.display = 'block';
+    coords.textContent = `Koordinat: ${lat.toFixed(6)}, ${lng.toFixed(6)} (±${Math.round(accuracy || 0)}m)`;
+
+    btn.disabled = false;
+    btn.style.opacity = '1';
+    btn.style.cursor = 'pointer';
+    btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Kirim Presensi Sekarang';
+  }
+
+  function setGpsUiInvalid(message, lat, lng, distance, showAlertPopup) {
+    const box = document.getElementById('gpsStatusBox');
+    const icon = document.getElementById('gpsStatusIcon');
+    const title = document.getElementById('gpsStatusTitle');
+    const desc = document.getElementById('gpsStatusDesc');
+    const coords = document.getElementById('gpsCoordsInfo');
+    const btn = document.getElementById('btnKirimPresensi');
+
+    box.style.background = '#fef2f2';
+    box.style.borderColor = '#f87171';
+    icon.style.color = '#dc2626';
+    icon.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+    title.style.color = '#991b1b';
+    title.textContent = 'Lokasi Tidak Valid / Berada di Luar Sekolah!';
+    desc.style.color = '#7f1d1d';
+    desc.innerHTML = message;
+
+    if (lat !== null && lng !== null) {
+      coords.style.display = 'block';
+      coords.textContent = `Koordinat terdeteksi: ${lat.toFixed(6)}, ${lng.toFixed(6)} (Jarak: ${Math.round(distance)} meter)`;
+    } else {
+      coords.style.display = 'none';
+    }
+
+    btn.disabled = true;
+    btn.style.opacity = '0.6';
+    btn.style.cursor = 'not-allowed';
+    btn.innerHTML = '<i class="fa-solid fa-ban"></i> Tidak Bisa Absen';
+
+    if (showAlertPopup) {
+      window.alert(desc.textContent || 'Lokasi tidak valid / berada di luar area sekolah SMAN Situraja. Tidak bisa melakukan absensi.');
+    }
+  }
+
+  function ambilLokasiGps() {
+    currentGpsState.isInsideSchool = false;
+    setGpsUiLoading();
+
+    if (!navigator.geolocation) {
+      setGpsUiInvalid(
+        'Perangkat atau browser tidak mendukung fitur GPS Geolocation. Tidak bisa melakukan absensi.',
+        null, null, 0, true
+      );
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      function(position) {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+        const acc = position.coords.accuracy || 0;
+        const dist = hitungJarakMeter(lat, lng, Number(SCHOOL_CONFIG.lat), Number(SCHOOL_CONFIG.lng));
+
+        currentGpsState.latitude = lat;
+        currentGpsState.longitude = lng;
+        currentGpsState.accuracy = acc;
+        currentGpsState.distanceMeters = dist;
+
+        if (dist <= Number(SCHOOL_CONFIG.radius_m)) {
+          currentGpsState.isInsideSchool = true;
+          setGpsUiValid(lat, lng, acc, dist);
+        } else {
+          currentGpsState.isInsideSchool = false;
+          const errMsg = `Titik GPS terdeteksi <strong>${Math.round(dist)} meter</strong> dari SMAN Situraja (Jl. Kaum No. 14 Situraja - Sumedang 45371). Lokasi berada di luar area sekolah (maksimal ${SCHOOL_CONFIG.radius_m} meter) sehingga tidak bisa melakukan absensi.`;
+          setGpsUiInvalid(errMsg, lat, lng, dist, true);
+        }
+      },
+      function(error) {
+        let reason = 'Gagal mengambil lokasi GPS. Pastikan izin lokasi (Location Permission) dan GPS perangkat sudah aktif.';
+        if (error.code === error.PERMISSION_DENIED) {
+          reason = 'Izin akses lokasi GPS ditolak. Aktifkan izin lokasi pada browser untuk melakukan absensi di SMAN Situraja.';
+        }
+        setGpsUiInvalid(reason, null, null, 0, true);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0,
+      }
+    );
+  }
+
+  async function kirimPresensiSiswa() {
+    if (!currentGpsState.isInsideSchool || currentGpsState.latitude === null) {
+      window.alert('Lokasi tidak valid / berada di luar sekolah. Tidak bisa melakukan absensi.');
+      return;
+    }
+
+    const btn = document.getElementById('btnKirimPresensi');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan Presensi...';
+
+    try {
+      const response = await fetch(ATTENDANCE_SUBMIT_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-CSRF-TOKEN': CSRF_TOKEN,
+        },
+        body: JSON.stringify({
+          latitude: currentGpsState.latitude,
+          longitude: currentGpsState.longitude,
+          accuracy: currentGpsState.accuracy,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        const msg = result.message || 'Lokasi tidak valid / berada di luar sekolah. Tidak bisa melakukan absensi.';
+        setGpsUiInvalid(msg, currentGpsState.latitude, currentGpsState.longitude, currentGpsState.distanceMeters || 0, true);
+        return;
+      }
+
+      window.location.reload();
+    } catch (err) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Kirim Presensi Sekarang';
+      window.alert('Terjadi gangguan jaringan saat menyimpan data presensi. Silakan coba lagi.');
+    }
+  }
+
   function bukaModalAbsensi() {
     const modal = document.getElementById('modalAbsensi');
-    if (modal) modal.showModal();
+    if (modal) {
+      modal.showModal();
+      updateServerTimeUi();
+      if (serverClockInterval) clearInterval(serverClockInterval);
+      serverClockInterval = setInterval(updateServerTimeUi, 1000);
+      ambilLokasiGps();
+    }
   }
+
+  function tutupModalAbsensi() {
+    const modal = document.getElementById('modalAbsensi');
+    if (modal) modal.close();
+    if (serverClockInterval) {
+      clearInterval(serverClockInterval);
+      serverClockInterval = null;
+    }
+  }
+
   function bukaModalRiwayat() {
     const modal = document.getElementById('modalRiwayat');
     if (modal) modal.showModal();
   }
+
   function bukaModalIzin() {
     const modal = document.getElementById('modalIzin');
     if (modal) modal.showModal();
