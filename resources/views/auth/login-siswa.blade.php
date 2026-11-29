@@ -11,6 +11,11 @@
 @section('content')
 <main class="login-wrapper">
 
+  <!-- Tombol Toggle Light / Dark Mode -->
+  <button type="button" class="btn-theme-toggle btn-theme-toggle--floating js-theme-toggle" onclick="toggleEdukaraTheme()" aria-label="Ganti Tema Light/Dark">
+    <i class="fa-solid fa-moon"></i> <span class="theme-toggle-label">Dark</span>
+  </button>
+
   <!-- Tombol Kembali ke Beranda -->
   <a href="{{ route('home') }}" class="login-back-link" title="Kembali ke Beranda">
     <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>

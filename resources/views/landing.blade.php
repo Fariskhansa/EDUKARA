@@ -23,26 +23,29 @@
         </ul>
       </nav>
 
-      @auth
-        @if(Auth::user()->teacher)
-          <a href="{{ route('teacher.dashboard') }}" class="btn btn-login-nav">
-            <i class="fa-solid fa-chalkboard-user"></i> Dashboard Guru
-          </a>
-        @elseif(Auth::user()->student)
-          <a href="{{ route('student.dashboard') }}" class="btn btn-login-nav">
-            <i class="fa-solid fa-gauge-high"></i> Dashboard Siswa
-          </a>
-        @endif
-      @else
-        <div style="display:flex;align-items:center;gap:10px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button type="button" class="btn-theme-toggle js-theme-toggle" onclick="toggleEdukaraTheme()" aria-label="Ganti Tema Light/Dark">
+          <i class="fa-solid fa-moon"></i> <span class="theme-toggle-label">Dark</span>
+        </button>
+        @auth
+          @if(Auth::user()->teacher)
+            <a href="{{ route('teacher.dashboard') }}" class="btn btn-login-nav">
+              <i class="fa-solid fa-chalkboard-user"></i> Dashboard Guru
+            </a>
+          @elseif(Auth::user()->student)
+            <a href="{{ route('student.dashboard') }}" class="btn btn-login-nav">
+              <i class="fa-solid fa-gauge-high"></i> Dashboard Siswa
+            </a>
+          @endif
+        @else
           <a href="{{ route('student.login') }}" class="btn btn-login-nav">
             <i class="fa-solid fa-user-graduate"></i> Login Siswa
           </a>
           <a href="{{ route('teacher.login') }}" class="btn btn-login-nav" style="background:#092540;color:#ffffff;border-color:#092540;">
             <i class="fa-solid fa-chalkboard-user"></i> Login Guru
           </a>
-        </div>
-      @endauth
+        @endauth
+      </div>
 
       <button class="navbar-toggle" id="navbarToggle" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="navbarNav">
         <span class="hamburger-line"></span>

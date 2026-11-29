@@ -28,6 +28,7 @@ class AttendanceSubmission extends Model
         'is_late',
         'status',
         'notes',
+        'attachment_path',
         'lock_version',
         'idempotency_key',
         'superseded_at',

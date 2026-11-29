@@ -272,8 +272,12 @@
         </a>
       </div>
 
-      <!-- Profil Guru & Logout -->
+      <!-- Theme Toggle, Profil Guru & Logout -->
       <div class="header-user-menu">
+        <button type="button" class="btn-theme-toggle js-theme-toggle" onclick="toggleEdukaraTheme()" aria-label="Ganti Tema Light/Dark">
+          <i class="fa-solid fa-moon"></i> <span class="theme-toggle-label">Dark</span>
+        </button>
+
         <div class="user-pill">
           <div class="user-avatar" aria-hidden="true">
             {{ strtoupper(substr($teacher->full_name, 0, 1)) }}
@@ -331,121 +335,14 @@
             </span>
           </div>
           <h1 class="greeting-title">Selamat Bertugas, {{ $teacher->full_name }}! 👋</h1>
-          <p class="greeting-subtitle">Kelola presensi manual siswa dan lakukan pemeriksaan kehadiran wali kelas lintas kelas secara terpadu.</p>
+          <p class="greeting-subtitle">Lakukan pemeriksaan kehadiran wali kelas lintas kelas serta unduh rekapitulasi bulanan dalam format Excel.</p>
         </div>
       </div>
 
       <div class="teacher-grid-layout">
 
         <!-- ============================================================
-             MODUL 1: PRESENSI MANUAL GURU
-             Alur: Pilih Siswa -> Isi Status -> Isi Keterangan -> Validasi -> Simpan Presensi
-             ============================================================ -->
-        <section class="teacher-module-card teacher-module-card--manual" id="modulPresensiManual">
-          <div class="module-step-flow">
-            <span>1. Pilih Siswa</span>
-            <i class="fa-solid fa-arrow-right"></i>
-            <span>2. Isi Status</span>
-            <i class="fa-solid fa-arrow-right"></i>
-            <span>3. Isi Keterangan</span>
-            <i class="fa-solid fa-arrow-right"></i>
-            <span>4. Validasi</span>
-            <i class="fa-solid fa-arrow-right"></i>
-            <span>5. Simpan Presensi</span>
-          </div>
-
-          <h2 class="section-heading-action" style="margin-bottom:4px;">
-            <i class="fa-solid fa-user-pen text-primary"></i> Presensi Manual Guru
-          </h2>
-          <p class="section-desc-action" style="margin-bottom:18px;">
-            Catat kehadiran manual bagi siswa yang terkendala perangkat GPS, mengajukan surat izin/sakit langsung, atau membutuhkan input kehadiran dari guru.
-          </p>
-
-          <form action="{{ route('teacher.attendance.manual') }}" method="POST" id="formPresensiManual">
-            @csrf
-
-            <div class="manual-form-grid">
-              <!-- Filter Kelas untuk Mempermudah Pencarian Siswa -->
-              <div class="t-form-group">
-                <label for="filterKelasManual" class="t-label">Filter Kelas (Semua Kelas)</label>
-                <select id="filterKelasManual" class="t-select" onchange="filterDropdownSiswaManual()">
-                  <option value="ALL">-- Tampilkan Semua Kelas ({{ $allActiveStudents->count() }} Siswa) --</option>
-                  @foreach($classes as $cls)
-                    <option value="{{ $cls->id }}">Kelas {{ $cls->name }} ({{ $cls->grade_level }} {{ $cls->program }})</option>
-                  @endforeach
-                </select>
-              </div>
-
-              <!-- Langkah 1: Pilih Siswa -->
-              <div class="t-form-group">
-                <label for="selectStudentManual" class="t-label">1. Pilih Siswa <span style="color:#dc2626;">*</span></label>
-                <select id="selectStudentManual" name="student_id" class="t-select" required>
-                  <option value="">-- Pilih Siswa SMAN Situraja --</option>
-                  @foreach($allActiveStudents as $st)
-                    <option value="{{ $st['id'] }}" data-class-id="{{ $st['class_id'] }}" {{ old('student_id') == $st['id'] ? 'selected' : '' }}>
-                      [Kelas {{ $st['class_name'] }}] {{ $st['nis'] }} — {{ $st['full_name'] }}
-                    </option>
-                  @endforeach
-                </select>
-              </div>
-
-              <!-- Tanggal Presensi Manual -->
-              <div class="t-form-group">
-                <label for="dateManual" class="t-label">Tanggal Presensi <span style="color:#dc2626;">*</span></label>
-                <input type="date" id="dateManual" name="date" class="t-input" value="{{ old('date', $selectedDate) }}" required>
-              </div>
-            </div>
-
-            <!-- Langkah 2: Isi Status Kehadiran -->
-            <div class="t-form-group" style="margin-bottom:12px;">
-              <span class="t-label">2. Isi Status Kehadiran <span style="color:#dc2626;">*</span></span>
-              <div class="status-radio-group">
-                <label class="status-radio-option">
-                  <input type="radio" name="attendance_type" value="hadir" {{ old('attendance_type', 'hadir') === 'hadir' ? 'checked' : '' }} required>
-                  <span class="status-radio-pill status-radio-pill--hadir"><i class="fa-solid fa-circle-check"></i> Hadir (Tepat Waktu)</span>
-                </label>
-                <label class="status-radio-option">
-                  <input type="radio" name="attendance_type" value="terlambat" {{ old('attendance_type') === 'terlambat' ? 'checked' : '' }}>
-                  <span class="status-radio-pill status-radio-pill--terlambat"><i class="fa-solid fa-clock"></i> Terlambat (&gt; 06.30)</span>
-                </label>
-                <label class="status-radio-option">
-                  <input type="radio" name="attendance_type" value="izin" {{ old('attendance_type') === 'izin' ? 'checked' : '' }}>
-                  <span class="status-radio-pill status-radio-pill--izin"><i class="fa-solid fa-envelope-open-text"></i> Izin</span>
-                </label>
-                <label class="status-radio-option">
-                  <input type="radio" name="attendance_type" value="sakit" {{ old('attendance_type') === 'sakit' ? 'checked' : '' }}>
-                  <span class="status-radio-pill status-radio-pill--sakit"><i class="fa-solid fa-notes-medical"></i> Sakit</span>
-                </label>
-                <label class="status-radio-option">
-                  <input type="radio" name="attendance_type" value="alpa" {{ old('attendance_type') === 'alpa' ? 'checked' : '' }}>
-                  <span class="status-radio-pill status-radio-pill--alpa"><i class="fa-solid fa-circle-xmark"></i> Alpa (Tanpa Keterangan)</span>
-                </label>
-              </div>
-            </div>
-
-            <!-- Langkah 3: Isi Keterangan -->
-            <div class="t-form-group">
-              <label for="notesManual" class="t-label">3. Isi Keterangan / Alasan Presensi Manual <span style="color:#dc2626;">*</span></label>
-              <textarea id="notesManual" name="notes" rows="2" class="t-textarea" placeholder="Contoh: Siswa hadir tepat waktu pukul 06.20 WIB namun GPS ponsel mengalami gangguan, atau surat keterangan sakit diterima guru piket..." required>{{ old('notes') }}</textarea>
-            </div>
-
-            <!-- Langkah 4: Validasi Guru -->
-            <label class="validation-check-box" for="checkValidasiManual">
-              <input type="checkbox" id="checkValidasiManual" name="is_validated" value="1" required>
-              <span><strong>4. Validasi Guru:</strong> Saya telah memeriksa bukti/kehadiran siswa ini dan menyatakan data presensi manual di atas valid.</span>
-            </label>
-
-            <!-- Langkah 5: Simpan Presensi -->
-            <div style="display:flex;justify-content:flex-end;">
-              <button type="submit" class="btn btn-action-primary" style="padding:12px 24px;">
-                <i class="fa-solid fa-floppy-disk"></i> 5. Simpan Presensi Manual
-              </button>
-            </div>
-          </form>
-        </section>
-
-        <!-- ============================================================
-             MODUL 2: PEMERIKSAAN WALI KELAS (DIBAGI PER KELAS + PILIHAN TANGGAL)
+             PEMERIKSAAN WALI KELAS (DIBAGI PER KELAS + PILIHAN TANGGAL & BULAN EXCEL)
              Alur: Lihat Rekap Per Kelas -> Buka Kelas & Pilih Tanggal -> Periksa Data -> Koreksi -> Simpan Pemeriksaan
              ============================================================ -->
         <section class="teacher-module-card teacher-module-card--inspect" id="modulPemeriksaanWaliKelas">
@@ -522,15 +419,31 @@
                   </div>
                 </div>
 
-                <a href="{{ route('teacher.dashboard', ['class_id' => $cls->id, 'date' => $selectedDate]) }}#panelPemeriksaanKelas"
-                   class="btn {{ $isActiveCard ? 'btn-primary' : 'btn-outline-action' }} btn-block-action"
-                   style="text-decoration:none;margin-top:4px;">
-                  @if($isActiveCard)
-                    <i class="fa-solid fa-folder-open"></i> Daftar Siswa Kelas {{ $cls->name }} Terbuka
-                  @else
-                    <i class="fa-solid fa-magnifying-glass"></i> Buka &amp; Periksa Kelas {{ $cls->name }}
-                  @endif
-                </a>
+                <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+                  <a href="{{ route('teacher.dashboard', ['class_id' => $cls->id, 'date' => $selectedDate]) }}#panelPemeriksaanKelas"
+                     class="btn {{ $isActiveCard ? 'btn-primary' : 'btn-outline-action' }} btn-block-action"
+                     style="text-decoration:none;">
+                    @if($isActiveCard)
+                      <i class="fa-solid fa-folder-open"></i> Kelas {{ $cls->name }} Terbuka
+                    @else
+                      <i class="fa-solid fa-magnifying-glass"></i> Buka &amp; Periksa Kelas {{ $cls->name }}
+                    @endif
+                  </a>
+                  <form action="{{ route('teacher.attendance.export') }}" method="GET" style="display:flex;gap:6px;margin:0;">
+                    <input type="hidden" name="class_id" value="{{ $cls->id }}">
+                    <select name="month" class="t-select" aria-label="Pilih Bulan Export Kelas {{ $cls->name }}" style="flex:1;padding:6px 8px;font-size:0.75rem;font-weight:700;border-color:#86efac;background:#f0fdf4;color:#14532d;">
+                      @foreach($availableMonths as $ym => $mLabel)
+                        <option value="{{ $ym }}" {{ $selectedMonth === $ym ? 'selected' : '' }}>{{ $mLabel }}</option>
+                      @endforeach
+                    </select>
+                    <button type="submit"
+                            class="btn"
+                            title="Export ke Excel Bulanan Kelas {{ $cls->name }}"
+                            style="padding:6px 10px;border-radius:8px;border:none;background:#16a34a;color:#ffffff;font-size:0.75rem;font-weight:700;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;cursor:pointer;">
+                      <i class="fa-solid fa-file-excel"></i> Export Excel
+                    </button>
+                  </form>
+                </div>
               </article>
             @endforeach
           </div>
@@ -582,6 +495,24 @@
                   @endif
                 </form>
 
+                <!-- FORM PILIH BULAN & EXPORT KE EXCEL -->
+                <form action="{{ route('teacher.attendance.export') }}" method="GET" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0;background:#f0fdf4;border:1px solid #86efac;padding:6px 10px;border-radius:10px;">
+                  <input type="hidden" name="class_id" value="{{ $selectedClass->id }}">
+                  <label for="exportMonthSelect" style="font-size:0.8rem;font-weight:800;color:#14532d;white-space:nowrap;">
+                    <i class="fa-solid fa-calendar-days text-success"></i> Pilih Bulan:
+                  </label>
+                  <select id="exportMonthSelect" name="month" class="t-select" style="width:auto;padding:6px 10px;font-size:0.8rem;font-weight:700;border-color:#16a34a;color:#14532d;background:#ffffff;">
+                    @foreach($availableMonths as $ym => $mLabel)
+                      <option value="{{ $ym }}" {{ $selectedMonth === $ym ? 'selected' : '' }}>{{ $mLabel }}</option>
+                    @endforeach
+                  </select>
+                  <button type="submit"
+                          class="btn"
+                          style="padding:7px 14px;font-size:0.825rem;font-weight:700;border-radius:8px;border:none;background:#16a34a;color:#ffffff;display:inline-flex;align-items:center;gap:6px;cursor:pointer;box-shadow:0 2px 8px rgba(22,163,74,0.25);">
+                    <i class="fa-solid fa-file-excel"></i> Export ke Excel
+                  </button>
+                </form>
+
                 <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:0.775rem;font-weight:700;">
                   <span style="background:#dcfce7;color:#14532d;padding:4px 10px;border-radius:6px;">Hadir: {{ $activeSummary['hadir'] }}</span>
                   <span style="background:#fef3c7;color:#92400e;padding:4px 10px;border-radius:6px;">Terlambat: {{ $activeSummary['terlambat'] }}</span>
@@ -631,6 +562,14 @@
                                   <i class="fa-solid fa-location-dot text-success"></i>
                                   SMAN Situraja ({{ $item['distance_m'] ?? 0 }}m)
                                 </span>
+                                @if(!empty($sub->attachment_path))
+                                  <a href="{{ asset($sub->attachment_path) }}"
+                                     target="_blank"
+                                     rel="noopener"
+                                     style="display:inline-flex;align-items:center;gap:4px;margin-top:3px;font-size:0.75rem;font-weight:700;color:#1e73be;text-decoration:none;background:#eff6ff;border:1px solid #bfdbfe;padding:3px 8px;border-radius:6px;width:fit-content;">
+                                    <i class="fa-solid fa-file-lines"></i> Lihat Surat Dispensasi
+                                  </a>
+                                @endif
                               </div>
                             @else
                               <span style="color:#991b1b;font-weight:700;font-size:0.8rem;">
@@ -667,9 +606,11 @@
                     <i class="fa-solid fa-circle-info text-primary"></i>
                     Ubah status atau isi catatan pada baris siswa jika terdapat ketidaksesuaian, lalu klik tombol simpan.
                   </span>
-                  <button type="submit" class="btn btn-action-primary" style="background:#092540;padding:12px 24px;">
-                    <i class="fa-solid fa-clipboard-check"></i> Simpan Pemeriksaan Kelas {{ $selectedClass->name }}
-                  </button>
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <button type="submit" class="btn btn-action-primary" style="background:#092540;padding:12px 24px;">
+                      <i class="fa-solid fa-clipboard-check"></i> Simpan Pemeriksaan Kelas {{ $selectedClass->name }}
+                    </button>
+                  </div>
                 </div>
               </form>
             </div>
@@ -700,30 +641,3 @@
 
 </div>
 @endsection
-
-@push('scripts')
-<script>
-  function filterDropdownSiswaManual() {
-    const classId = document.getElementById('filterKelasManual').value;
-    const selectStudent = document.getElementById('selectStudentManual');
-    const options = selectStudent.querySelectorAll('option');
-
-    options.forEach(opt => {
-      if (!opt.value) return;
-      const stClassId = opt.getAttribute('data-class-id');
-      if (classId === 'ALL' || stClassId === classId) {
-        opt.hidden = false;
-        opt.disabled = false;
-      } else {
-        opt.hidden = true;
-        opt.disabled = true;
-      }
-    });
-
-    const selectedOpt = selectStudent.options[selectStudent.selectedIndex];
-    if (selectedOpt && selectedOpt.disabled) {
-      selectStudent.value = '';
-    }
-  }
-</script>
-@endpush

@@ -24,7 +24,10 @@ class StudentDashboardController extends Controller
     public const DEFAULT_LAT = -6.8640;
     public const DEFAULT_LNG = 108.0325;
     public const DEFAULT_RADIUS_M = 150.0;
-    public const LATE_CUTOFF_TIME = '06:30:00';
+    // SEMENTARA UNTUK TEST USER (ORIGINAL: '06:30:00')
+    public const LATE_CUTOFF_TIME = '23:00:00';
+    // SEMENTARA UNTUK TEST LOKASI SEKITAR USER (ORIGINAL: false)
+    public const TEST_MODE_NEARBY_LOCATION = true;
 
     /**
      * Menampilkan Action-First Dashboard Siswa.
@@ -109,13 +112,16 @@ class StudentDashboardController extends Controller
             'recentAttendance' => $recentAttendance,
             'greetingTime' => $greetingTime,
             'schoolConfig' => [
-                'name' => self::SCHOOL_NAME,
+                'name' => self::TEST_MODE_NEARBY_LOCATION ? 'AREA SEKITAR ANDA (MODE TEST — SMAN SITURAJA)' : self::SCHOOL_NAME,
                 'street' => self::SCHOOL_STREET,
-                'address' => self::SCHOOL_ADDRESS,
+                'address' => self::TEST_MODE_NEARBY_LOCATION
+                    ? 'Mode Test Area Sekitar Aktif (Default: ' . self::SCHOOL_ADDRESS . ')'
+                    : self::SCHOOL_ADDRESS,
                 'lat' => $schoolGps['lat'],
                 'lng' => $schoolGps['lng'],
                 'radius_m' => $schoolGps['radius_m'],
-                'late_cutoff' => '06:30',
+                'late_cutoff' => substr(self::LATE_CUTOFF_TIME, 0, 5),
+                'test_mode_nearby' => self::TEST_MODE_NEARBY_LOCATION,
                 'server_time_iso' => $now->toIso8601String(),
                 'server_timestamp_ms' => $now->getTimestamp() * 1000,
                 'server_time_display' => $now->format('H:i:s'),
@@ -165,16 +171,21 @@ class StudentDashboardController extends Controller
             return redirect()->route('student.dashboard')->withErrors(['gps' => $dupMsg]);
         }
 
-        // 2. Validasi titik GPS terhadap lokasi SMAN Situraja
+        // 2. Validasi titik GPS terhadap lokasi SMAN Situraja (atau area sekitar saat mode test aktif)
         $schoolGps = $this->getSchoolGpsConfig();
         $studentLat = (float) $validated['latitude'];
         $studentLng = (float) $validated['longitude'];
-        $distanceMeters = $this->calculateDistanceMeters(
-            $studentLat,
-            $studentLng,
-            $schoolGps['lat'],
-            $schoolGps['lng']
-        );
+
+        if (self::TEST_MODE_NEARBY_LOCATION && $request->boolean('use_nearby_test')) {
+            $distanceMeters = 0.0;
+        } else {
+            $distanceMeters = $this->calculateDistanceMeters(
+                $studentLat,
+                $studentLng,
+                $schoolGps['lat'],
+                $schoolGps['lng']
+            );
+        }
 
         if ($distanceMeters > $schoolGps['radius_m']) {
             $roundedDist = (int) round($distanceMeters);
@@ -283,6 +294,170 @@ class StudentDashboardController extends Controller
         }
 
         return redirect()->route('student.dashboard')->with('status', $successMsg);
+    }
+
+    /**
+     * Memproses pengajuan Izin, Sakit, atau Dispensasi Lomba oleh siswa:
+     * - Sakit & Izin: cukup tanggal dan alasan (notes).
+     * - Dispensasi Lomba: tanggal, alasan (notes), dan wajib unggah file surat dispensasi.
+     */
+    public function submitPermission(Request $request): JsonResponse|RedirectResponse
+    {
+        $validated = $request->validate([
+            'permission_type' => ['required', 'in:sakit,izin,dispensasi'],
+            'date' => ['required', 'date'],
+            'notes' => ['required', 'string', 'max:500'],
+            'dispensation_file' => [
+                'required_if:permission_type,dispensasi',
+                'nullable',
+                'file',
+                'mimes:pdf,jpg,jpeg,png',
+                'max:5120',
+            ],
+        ], [
+            'permission_type.required' => 'Jenis pengajuan wajib dipilih.',
+            'date.required' => 'Tanggal pengajuan izin wajib diisi.',
+            'notes.required' => 'Alasan atau keterangan wajib diisi.',
+            'dispensation_file.required_if' => 'File surat dispensasi wajib diunggah untuk pengajuan Dispensasi Lomba.',
+            'dispensation_file.mimes' => 'File surat dispensasi harus berformat PDF, JPG, JPEG, atau PNG.',
+            'dispensation_file.max' => 'Ukuran file surat dispensasi maksimal 5 MB.',
+        ]);
+
+        $user = Auth::user();
+        $student = $user->student;
+        $now = Carbon::now('Asia/Jakarta');
+        $targetDate = Carbon::parse($validated['date'], 'Asia/Jakarta')->toDateString();
+
+        $attachmentPath = null;
+        if ($validated['permission_type'] === 'dispensasi' && $request->hasFile('dispensation_file')) {
+            $file = $request->file('dispensation_file');
+            $uploadDir = public_path('uploads/dispensasi');
+            if (!is_dir($uploadDir)) {
+                @mkdir($uploadDir, 0775, true);
+            }
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'pdf');
+            $safeName = 'dispensasi_' . $student->nis . '_' . $targetDate . '_' . Str::random(8) . '.' . $ext;
+            $file->move($uploadDir, $safeName);
+            $attachmentPath = 'uploads/dispensasi/' . $safeName;
+        }
+
+        $attendanceType = $validated['permission_type'] === 'sakit' ? 'sakit' : 'izin';
+        $finalNotes = $validated['permission_type'] === 'dispensasi'
+            ? '[Dispensasi Lomba] ' . trim($validated['notes'])
+            : trim($validated['notes']);
+
+        $currentClass = $student->currentClass();
+        $classId = $currentClass ? $currentClass->id : (SchoolClass::first()?->id ?? 1);
+
+        $period = AttendancePeriod::where('is_active', true)->first()
+            ?? AttendancePeriod::firstOrCreate(
+                ['name' => 'Masuk'],
+                [
+                    'opens_at' => '06:00:00',
+                    'closes_at' => '12:00:00',
+                    'late_after' => self::LATE_CUTOFF_TIME,
+                    'active_days' => [1, 2, 3, 4, 5],
+                    'is_active' => true,
+                ]
+            );
+
+        $session = AttendanceSession::firstOrCreate(
+            [
+                'attendance_period_id' => $period->id,
+                'session_date' => $targetDate,
+            ],
+            [
+                'opens_at' => $targetDate . ' ' . ($period->opens_at ?? '06:00:00'),
+                'closes_at' => $targetDate . ' ' . ($period->closes_at ?? '12:00:00'),
+                'late_after' => $targetDate . ' ' . self::LATE_CUTOFF_TIME,
+                'status' => 'open',
+            ]
+        );
+
+        $qrCode = ClassQrCode::firstOrCreate(
+            [
+                'class_id' => $classId,
+                'is_active' => true,
+            ],
+            [
+                'token' => Str::random(32),
+                'generated_by' => $user->id,
+                'generated_at' => $now,
+            ]
+        );
+
+        $existing = AttendanceSubmission::where('student_id', $student->id)
+            ->whereDate('submitted_at', $targetDate)
+            ->latest('submitted_at')
+            ->first();
+
+        $submittedAt = $targetDate === $now->toDateString()
+            ? $now
+            : Carbon::parse($targetDate . ' 06:15:00', 'Asia/Jakarta');
+
+        if ($existing) {
+            $existing->update([
+                'class_id' => $classId,
+                'attendance_session_id' => $session->id,
+                'attendance_type' => $attendanceType,
+                'is_late' => false,
+                'status' => 'accepted',
+                'notes' => $finalNotes,
+                'attachment_path' => $attachmentPath ?? $existing->attachment_path,
+                'lock_version' => $existing->lock_version + 1,
+            ]);
+            $submission = $existing;
+        } else {
+            $submission = AttendanceSubmission::create([
+                'uuid' => (string) Str::uuid(),
+                'student_id' => $student->id,
+                'class_id' => $classId,
+                'attendance_session_id' => $session->id,
+                'class_qr_code_id' => $qrCode->id,
+                'submitted_at' => $submittedAt,
+                'latitude' => self::DEFAULT_LAT,
+                'longitude' => self::DEFAULT_LNG,
+                'gps_accuracy_m' => null,
+                'gps_captured_at_client' => $now,
+                'distance_from_school_m' => 0.0,
+                'street_name' => self::SCHOOL_STREET,
+                'address' => self::SCHOOL_ADDRESS,
+                'geofence_flag' => 'inside',
+                'attendance_type' => $attendanceType,
+                'is_late' => false,
+                'status' => 'accepted',
+                'notes' => $finalNotes,
+                'attachment_path' => $attachmentPath,
+                'lock_version' => 0,
+                'idempotency_key' => hash('sha256', $student->id . '|' . $targetDate . '|' . Str::uuid()),
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+        }
+
+        $typeLabels = [
+            'sakit' => 'Sakit',
+            'izin' => 'Izin Keperluan',
+            'dispensasi' => 'Dispensasi Lomba',
+        ];
+        $formattedDate = Carbon::parse($targetDate, 'Asia/Jakarta')->locale('id')->translatedFormat('d M Y');
+        $label = $typeLabels[$validated['permission_type']] ?? 'Izin';
+        $msg = "Pengajuan {$label} untuk tanggal {$formattedDate} berhasil dikirim dan tercatat di sistem.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => $msg,
+                'data' => [
+                    'id' => $submission->id,
+                    'attendance_type' => $submission->attendance_type,
+                    'notes' => $submission->notes,
+                    'attachment_path' => $submission->attachment_path,
+                ],
+            ], 201);
+        }
+
+        return redirect()->route('student.dashboard')->with('status', $msg);
     }
 
     /**

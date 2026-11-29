@@ -21,8 +21,7 @@ class TeacherDashboardController extends Controller
 {
     /**
      * Menampilkan Dashboard Guru:
-     * 1. Presensi Manual Guru (Pilih Siswa -> Isi Status -> Isi Keterangan -> Validasi -> Simpan Presensi)
-     * 2. Pemeriksaan Wali Kelas (Dibagi per kartu kelas -> Buka kelas & pilih tanggal -> Periksa & Koreksi -> Simpan Pemeriksaan)
+     * Pemeriksaan Wali Kelas (Dibagi per kartu kelas -> Buka kelas & pilih tanggal -> Periksa & Koreksi -> Simpan Pemeriksaan / Export Excel)
      */
     public function index(Request $request): View
     {
@@ -30,7 +29,7 @@ class TeacherDashboardController extends Controller
         $teacher = $user->teacher;
 
         $now = Carbon::now('Asia/Jakarta');
-        $rawDate = $request->query('date', $now->toDateString());
+        $rawDate = $request->input('date', $now->toDateString());
         try {
             $selectedDate = Carbon::parse($rawDate, 'Asia/Jakarta')->toDateString();
         } catch (\Throwable $e) {
@@ -61,7 +60,6 @@ class TeacherDashboardController extends Controller
 
         // Hitung rekap per kelas untuk kartu kelas
         $classSummaries = [];
-        $allActiveStudents = collect();
 
         foreach ($classes as $schoolClass) {
             $classStudents = $schoolClass->enrollments
@@ -79,14 +77,6 @@ class TeacherDashboardController extends Controller
             ];
 
             foreach ($classStudents as $st) {
-                $allActiveStudents->push([
-                    'id' => $st->id,
-                    'nis' => $st->nis,
-                    'full_name' => $st->full_name,
-                    'class_id' => $schoolClass->id,
-                    'class_name' => $schoolClass->name,
-                ]);
-
                 $sub = $submissionsOnDate->get($st->id);
                 $effType = $this->resolveEffectiveType($sub);
 
@@ -109,7 +99,7 @@ class TeacherDashboardController extends Controller
         }
 
         // Kelas yang sedang dibuka untuk Pemeriksaan Wali Kelas
-        $selectedClassId = $request->query('class_id');
+        $selectedClassId = $request->input('class_id');
         $selectedClass = null;
         $selectedClassRoster = collect();
 
@@ -129,82 +119,34 @@ class TeacherDashboardController extends Controller
             });
         }
 
+        $selectedMonth = Carbon::parse($selectedDate, 'Asia/Jakarta')->format('Y-m');
+        $availableMonths = [];
+        $startMonthCursor = Carbon::create(2026, 7, 1, 0, 0, 0, 'Asia/Jakarta');
+        for ($m = 0; $m < 12; $m++) {
+            $cursor = $startMonthCursor->copy()->addMonths($m);
+            $availableMonths[$cursor->format('Y-m')] = $cursor->locale('id')->translatedFormat('F Y');
+        }
+        if (!isset($availableMonths[$selectedMonth])) {
+            $availableMonths[$selectedMonth] = Carbon::parse($selectedDate, 'Asia/Jakarta')->locale('id')->translatedFormat('F Y');
+        }
+
         return view('teacher.dashboard', [
             'teacher' => $teacher,
             'user' => $user,
             'classes' => $classes,
             'classSummaries' => $classSummaries,
-            'allActiveStudents' => $allActiveStudents->sortBy(['class_name', 'full_name'])->values(),
             'selectedClass' => $selectedClass,
             'selectedClassRoster' => $selectedClassRoster,
             'selectedDate' => $selectedDate,
             'selectedDateFormatted' => $selectedDateFormatted,
+            'selectedMonth' => $selectedMonth,
+            'availableMonths' => $availableMonths,
             'todayDate' => $now->toDateString(),
         ]);
     }
 
     /**
-     * Modul 1 — Presensi Manual Guru:
-     * Pilih Siswa -> Isi Status -> Isi Keterangan -> Validasi -> Simpan Presensi
-     */
-    public function storeManualAttendance(Request $request): JsonResponse|RedirectResponse
-    {
-        $validated = $request->validate([
-            'student_id' => ['required', 'exists:students,id'],
-            'date' => ['nullable', 'date'],
-            'attendance_type' => ['required', 'in:hadir,terlambat,izin,sakit,alpa'],
-            'notes' => ['required', 'string', 'max:500'],
-            'is_validated' => ['required', 'accepted'],
-        ], [
-            'student_id.required' => 'Silakan pilih siswa terlebih dahulu.',
-            'attendance_type.required' => 'Status kehadiran wajib dipilih.',
-            'notes.required' => 'Keterangan presensi manual wajib diisi.',
-            'is_validated.required' => 'Centang konfirmasi validasi guru sebelum menyimpan presensi.',
-            'is_validated.accepted' => 'Centang konfirmasi validasi guru sebelum menyimpan presensi.',
-        ]);
-
-        $student = Student::findOrFail($validated['student_id']);
-        $currentClass = $student->currentClass();
-        $classId = $currentClass ? $currentClass->id : (SchoolClass::first()?->id ?? 1);
-
-        $now = Carbon::now('Asia/Jakarta');
-        $targetDate = !empty($validated['date'])
-            ? Carbon::parse($validated['date'], 'Asia/Jakarta')->toDateString()
-            : $now->toDateString();
-
-        $submission = $this->upsertStudentAttendanceForDate(
-            studentId: $student->id,
-            classId: $classId,
-            targetDate: $targetDate,
-            attendanceType: $validated['attendance_type'],
-            notes: $validated['notes'],
-            validatorUserId: Auth::id(),
-            actionTag: 'Presensi Manual Guru',
-            request: $request
-        );
-
-        $msg = "Presensi manual untuk {$student->full_name} ({$student->nis}) dengan status " . strtoupper($validated['attendance_type']) . " berhasil divalidasi dan disimpan.";
-
-        if ($request->expectsJson()) {
-            return response()->json([
-                'success' => true,
-                'message' => $msg,
-                'data' => [
-                    'submission_id' => $submission->id,
-                    'student_id' => $student->id,
-                    'attendance_type' => $submission->attendance_type,
-                    'notes' => $submission->notes,
-                ],
-            ], 201);
-        }
-
-        return redirect()
-            ->route('teacher.dashboard', ['class_id' => $classId, 'date' => $targetDate])
-            ->with('status', $msg);
-    }
-
-    /**
-     * Modul 2 — Pemeriksaan Wali Kelas:
+     * Pemeriksaan Wali Kelas:
      * Lihat Rekap Per Kelas -> Buka Kelas & Pilih Tanggal -> Periksa Data -> Koreksi Jika Ada Ketidaksesuaian -> Simpan Pemeriksaan
      */
     public function storeClassInspection(Request $request): JsonResponse|RedirectResponse
@@ -270,6 +212,378 @@ class TeacherDashboardController extends Controller
         return redirect()
             ->route('teacher.dashboard', ['class_id' => $classId, 'date' => $targetDate])
             ->with('status', $msg);
+    }
+
+    /**
+     * Export ke Excel (.xlsx) data Pemeriksaan Wali Kelas selama 1 bulan penuh
+     * sesuai format:
+     * Baris 1-5 : Kosong
+     * Baris 6   : ,,Bulan <Nama Bulan Tahun>
+     * Baris 7   : ,,Minggu 1,,,,,Minggu 2,,,,,Minggu 3,,,,,Minggu 4,,,,,Minggu 5,,,,
+     * Baris 8   : Daftar NIS Siswa,Daftar Nama Siswa,senin,selasa,rabu,kamis,jumat (x5 minggu)
+     * Baris 9+  : <NIS>,<Nama>,<Status per hari Senin-Jumat dalam sebulan>
+     */
+    public function exportClassInspection(Request $request)
+    {
+        $request->validate([
+            'class_id' => ['required', 'exists:classes,id'],
+            'month' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],
+            'date' => ['nullable', 'date'],
+        ]);
+
+        $now = Carbon::now('Asia/Jakarta');
+        $rawMonth = $request->input('month');
+        $rawDate = $request->input('date', $now->toDateString());
+
+        try {
+            if (!empty($rawMonth)) {
+                $targetDateObj = Carbon::parse($rawMonth . '-01', 'Asia/Jakarta');
+            } else {
+                $targetDateObj = Carbon::parse($rawDate, 'Asia/Jakarta');
+            }
+        } catch (\Throwable $e) {
+            $targetDateObj = $now->copy();
+        }
+
+        $selectedMonthYm = $targetDateObj->format('Y-m');
+        $monthStart = $targetDateObj->copy()->startOfMonth();
+        $monthEnd = $targetDateObj->copy()->endOfMonth();
+        $monthLabel = $targetDateObj->copy()->locale('id')->translatedFormat('F Y');
+
+        // Cari hari kerja (Senin-Jumat) pertama di bulan tersebut sebagai patokan Minggu 1
+        $firstWeekday = $monthStart->copy();
+        while ($firstWeekday->isWeekend()) {
+            $firstWeekday->addDay();
+        }
+        $currentMonday = $firstWeekday->copy()->startOfWeek(Carbon::MONDAY);
+
+        // Bentuk seluruh minggu secara dinamis agar semua tanggal hari kerja (Senin-Jumat) dalam 1 bulan terpenuhi
+        $slotDates = [];
+        $weekHeaders = [];
+        $weekIdx = 0;
+
+        while ($currentMonday->lte($monthEnd)) {
+            $inMonthDays = [];
+            $weekSlots = [];
+
+            for ($day = 0; $day < 5; $day++) {
+                $cellDate = $currentMonday->copy()->addDays($day);
+                if ($cellDate->month === $monthStart->month) {
+                    $inMonthDays[] = $cellDate;
+                    $weekSlots[] = $cellDate->toDateString();
+                } else {
+                    $weekSlots[] = null;
+                }
+            }
+
+            if (!empty($inMonthDays)) {
+                $weekNum = $weekIdx + 1;
+                $firstInMonth = $inMonthDays[0];
+                $lastInMonth = $inMonthDays[count($inMonthDays) - 1];
+
+                if ($firstInMonth->isSameDay($lastInMonth)) {
+                    $rangeStr = $firstInMonth->copy()->locale('id')->translatedFormat('d M Y');
+                } else {
+                    $rangeStr = $firstInMonth->copy()->locale('id')->translatedFormat('d M')
+                        . ' - '
+                        . $lastInMonth->copy()->locale('id')->translatedFormat('d M Y');
+                }
+
+                $weekHeaders[$weekIdx] = "Minggu {$weekNum} ({$rangeStr})";
+                foreach ($weekSlots as $s) {
+                    $slotDates[] = $s;
+                }
+                $weekIdx++;
+            }
+
+            $currentMonday->addWeek();
+        }
+
+        $schoolClass = SchoolClass::with([
+            'homeroomTeacher',
+            'academicYear',
+            'enrollments' => fn ($q) => $q->whereNull('left_at')->with('student'),
+        ])->findOrFail((int) $request->input('class_id'));
+
+        $classStudents = $schoolClass->enrollments
+            ->map(fn ($enrollment) => $enrollment->student)
+            ->filter(fn ($st) => $st && $st->status === 'aktif')
+            ->sortBy('full_name')
+            ->values();
+
+        $studentIds = $classStudents->pluck('id')->all();
+
+        // Ambil seluruh data presensi siswa kelas tersebut pada bulan terpilih
+        $monthlySubmissions = AttendanceSubmission::whereIn('student_id', $studentIds)
+            ->whereDate('submitted_at', '>=', $monthStart->toDateString())
+            ->whereDate('submitted_at', '<=', $monthEnd->toDateString())
+            ->orderBy('submitted_at', 'desc')
+            ->get();
+
+        $submissionsMap = [];
+        foreach ($monthlySubmissions as $sub) {
+            $dateKey = Carbon::parse($sub->submitted_at)->timezone('Asia/Jakarta')->toDateString();
+            if (!isset($submissionsMap[$sub->student_id][$dateKey])) {
+                $submissionsMap[$sub->student_id][$dateKey] = $sub;
+            }
+        }
+
+        $shortStatusLabels = [
+            'hadir' => 'Hadir',
+            'terlambat' => 'Terlambat',
+            'izin' => 'Izin',
+            'sakit' => 'Sakit',
+            'alpa' => 'Alpha',
+        ];
+
+        $summaryTotals = [
+            'hadir' => 0,
+            'sakit' => 0,
+            'izin' => 0,
+            'alpha' => 0,
+        ];
+
+        $studentRows = [];
+        foreach ($classStudents as $st) {
+            $rowCells = [
+                (string) $st->nis,
+                (string) $st->full_name,
+            ];
+
+            foreach ($slotDates as $slotDateStr) {
+                if ($slotDateStr === null) {
+                    $rowCells[] = '';
+                    continue;
+                }
+
+                $sub = $submissionsMap[$st->id][$slotDateStr] ?? null;
+                if (!$sub) {
+                    $rowCells[] = '';
+                    continue;
+                }
+
+                $eff = $this->resolveEffectiveType($sub);
+                $rowCells[] = $shortStatusLabels[$eff] ?? '';
+
+                if (in_array($eff, ['hadir', 'terlambat'], true)) {
+                    $summaryTotals['hadir']++;
+                } elseif ($eff === 'sakit') {
+                    $summaryTotals['sakit']++;
+                } elseif ($eff === 'izin') {
+                    $summaryTotals['izin']++;
+                } elseif ($eff === 'alpa') {
+                    $summaryTotals['alpha']++;
+                }
+            }
+
+            $studentRows[] = $rowCells;
+        }
+
+        $xlsxBinary = $this->generateMonthlyClassInspectionXlsx(
+            className: $schoolClass->name,
+            monthLabel: $monthLabel,
+            weekHeaders: $weekHeaders,
+            studentRows: $studentRows,
+            summaryTotals: $summaryTotals
+        );
+
+        $safeClassName = preg_replace('/[^A-Za-z0-9\-_]/', '_', $schoolClass->name);
+        $fileName = "Rekap_Bulanan_Kelas_{$safeClassName}_{$selectedMonthYm}.xlsx";
+
+        return response($xlsxBinary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename=\"{$fileName}\"",
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    /**
+     * Membuat file OpenXML Excel (.xlsx) dengan format 22 kolom (A s.d. V — 4 Minggu):
+     * Baris 1-5 : Kosong
+     * Baris 6   : ,,Bulan <Nama Bulan>
+     * Baris 7   : ,,Minggu 1 (tgl),,,,,Minggu 2 (tgl),,,,,Minggu 3 (tgl),,,,,Minggu 4 (tgl),,,,
+     * Baris 8   : Daftar NIS Siswa,Daftar Nama Siswa,senin,selasa,rabu,kamis,jumat (x4 minggu)
+     * Baris 9+  : Data NIS, Nama Siswa, dan kehadiran Senin-Jumat selama 4 minggu
+     * Bawah     : Summary Total Hadir, Total Sakit, Total Izin, Total Alpha
+     */
+    private function generateMonthlyClassInspectionXlsx(
+        string $className,
+        string $monthLabel,
+        array $weekHeaders,
+        array $studentRows,
+        array $summaryTotals
+    ): string {
+        $esc = fn (string $v) => htmlspecialchars($v, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+
+        $colLetter = function (int $index): string {
+            $letter = '';
+            $n = $index + 1;
+            while ($n > 0) {
+                $rem = ($n - 1) % 26;
+                $letter = chr(65 + $rem) . $letter;
+                $n = intdiv($n - 1, 26);
+            }
+            return $letter;
+        };
+
+        $sheetRowsXml = '';
+        $rowNum = 1;
+        $numWeeks = max(1, count($weekHeaders));
+        $totalCols = 2 + ($numWeeks * 5); // 2 kolom identitas siswa + (N minggu x 5 hari sekolah)
+
+        $addRow = function (array $cells, int $styleIndex = 0, ?int $maxColOverride = null) use (&$sheetRowsXml, &$rowNum, $totalCols, $colLetter, $esc) {
+            $colLimit = $maxColOverride ?? $totalCols;
+            $sheetRowsXml .= "<row r=\"{$rowNum}\">";
+            for ($i = 0; $i < $colLimit; $i++) {
+                $val = isset($cells[$i]) ? (string) $cells[$i] : '';
+                $colRef = $colLetter($i) . $rowNum;
+                $sAttr = $styleIndex > 0 ? " s=\"{$styleIndex}\"" : '';
+                if ($val !== '') {
+                    $sheetRowsXml .= "<c r=\"{$colRef}\" t=\"inlineStr\"{$sAttr}><is><t>{$esc($val)}</t></is></c>";
+                } elseif ($styleIndex > 0) {
+                    $sheetRowsXml .= "<c r=\"{$colRef}\"{$sAttr}/>";
+                }
+            }
+            $sheetRowsXml .= "</row>";
+            $rowNum++;
+        };
+
+        // Baris 1 s.d. 5: Kosong (sesuai template)
+        for ($emptyIdx = 0; $emptyIdx < 5; $emptyIdx++) {
+            $addRow([], 0);
+        }
+
+        // Baris 6: ,,Bulan <Bulan Tahun>
+        $row6 = array_fill(0, $totalCols, '');
+        $row6[2] = "Bulan {$monthLabel}";
+        $addRow($row6, 2);
+
+        // Baris 7: Header Minggu 1..N beserta rentang tanggal masing-masing minggu
+        $row7 = array_fill(0, $totalCols, '');
+        for ($w = 0; $w < $numWeeks; $w++) {
+            $row7[2 + ($w * 5)] = $weekHeaders[$w] ?? ('Minggu ' . ($w + 1));
+        }
+        $addRow($row7, 2);
+
+        // Baris 8: Daftar NIS Siswa,Daftar Nama Siswa,senin,selasa,rabu,kamis,jumat (x N minggu)
+        $row8 = ['Daftar NIS Siswa', 'Daftar Nama Siswa'];
+        $daysOfWeek = ['senin', 'selasa', 'rabu', 'kamis', 'jumat'];
+        for ($w = 0; $w < $numWeeks; $w++) {
+            foreach ($daysOfWeek as $dayName) {
+                $row8[] = $dayName;
+            }
+        }
+        $addRow($row8, 1);
+
+        // Baris 9+: Data Siswa & Kehadiran Seluruh Minggu dalam Bulan Tersebut
+        foreach ($studentRows as $stRow) {
+            $addRow($stRow, 3);
+        }
+
+        // Baris Spasi sebelum Summary di bawah tabel
+        $addRow([], 0);
+
+        // Summary di Bawah Tabel Excel: Total Hadir, Sakit, Izin, Alpha
+        $addRow(['Summary Kehadiran Bulanan', 'Total'], 1, 2);
+        $addRow(['Total Hadir', (string) ($summaryTotals['hadir'] ?? 0)], 3, 2);
+        $addRow(['Total Sakit', (string) ($summaryTotals['sakit'] ?? 0)], 3, 2);
+        $addRow(['Total Izin', (string) ($summaryTotals['izin'] ?? 0)], 3, 2);
+        $addRow(['Total Alpha', (string) ($summaryTotals['alpha'] ?? 0)], 3, 2);
+
+        $lastColLetter = $colLetter($totalCols - 1);
+        $mergeCount = 1 + $numWeeks;
+        $mergeCellsXml = "<mergeCells count=\"{$mergeCount}\">"
+            . "<mergeCell ref=\"C6:{$lastColLetter}6\"/>";
+        for ($w = 0; $w < $numWeeks; $w++) {
+            $startCol = $colLetter(2 + ($w * 5));
+            $endCol = $colLetter(2 + ($w * 5) + 4);
+            $mergeCellsXml .= "<mergeCell ref=\"{$startCol}7:{$endCol}7\"/>";
+        }
+        $mergeCellsXml .= '</mergeCells>';
+
+        $contentTypesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+            . '</Types>';
+
+        $relsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            . '</Relationships>';
+
+        $workbookXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<sheets><sheet name="Kelas ' . $esc($className) . '" sheetId="1" r:id="rId1"/></sheets>'
+            . '</workbook>';
+
+        $workbookRelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+            . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+            . '</Relationships>';
+
+        $stylesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<fonts count="3">'
+            . '<font><sz val="11"/><color rgb="FF0F172A"/><name val="Calibri"/></font>'
+            . '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+            . '<font><b/><sz val="11"/><color rgb="FF092540"/><name val="Calibri"/></font>'
+            . '</fonts>'
+            . '<fills count="4">'
+            . '<fill><patternFill patternType="none"/></fill>'
+            . '<fill><patternFill patternType="gray125"/></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FF092540"/><bgColor indexed="64"/></patternFill></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FFE0F2FE"/><bgColor indexed="64"/></patternFill></fill>'
+            . '</fills>'
+            . '<borders count="2">'
+            . '<border><left/><right/><top/><bottom/><diagonal/></border>'
+            . '<border>'
+            . '<left style="thin"><color rgb="FFCBD5E1"/></left>'
+            . '<right style="thin"><color rgb="FFCBD5E1"/></right>'
+            . '<top style="thin"><color rgb="FFCBD5E1"/></top>'
+            . '<bottom style="thin"><color rgb="FFCBD5E1"/></bottom>'
+            . '<diagonal/>'
+            . '</border>'
+            . '</borders>'
+            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            . '<cellXfs count="4">'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center"/></xf>'
+            . '<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center"/></xf>'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>'
+            . '</cellXfs>'
+            . '</styleSheet>';
+
+        $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<cols>'
+            . '<col min="1" max="1" width="24" customWidth="1"/>'
+            . '<col min="2" max="2" width="28" customWidth="1"/>'
+            . '<col min="3" max="' . $totalCols . '" width="11" customWidth="1"/>'
+            . '</cols>'
+            . '<sheetData>' . $sheetRowsXml . '</sheetData>'
+            . $mergeCellsXml
+            . '</worksheet>';
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'edukara_xlsx_');
+        $zip = new \ZipArchive();
+        $zip->open($tmpFile, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        $zip->addFromString('[Content_Types].xml', $contentTypesXml);
+        $zip->addFromString('_rels/.rels', $relsXml);
+        $zip->addFromString('xl/workbook.xml', $workbookXml);
+        $zip->addFromString('xl/_rels/workbook.xml.rels', $workbookRelsXml);
+        $zip->addFromString('xl/styles.xml', $stylesXml);
+        $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
+        $zip->close();
+
+        $binary = (string) file_get_contents($tmpFile);
+        @unlink($tmpFile);
+
+        return $binary;
     }
 
     /**

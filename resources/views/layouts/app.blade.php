@@ -14,8 +14,18 @@
   <!-- Font Awesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
+  <!-- Anti-flicker Theme Init (Light / Dark Mode) -->
+  <script>
+    (function() {
+      try {
+        var savedTheme = localStorage.getItem('edukara-theme') || 'light';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+      } catch (e) {}
+    })();
+  </script>
+
   <!-- Core Base Stylesheet -->
-  <link rel="stylesheet" href="{{ asset('css/styles.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/styles.css') }}?v={{ filemtime(public_path('css/styles.css')) }}">
 
   @stack('styles')
 </head>
@@ -25,6 +35,32 @@
 
   <!-- Core Script -->
   <script src="{{ asset('js/main.js') }}"></script>
+  <script>
+    function updateThemeToggleButtons() {
+      var current = document.documentElement.getAttribute('data-theme') || 'light';
+      document.querySelectorAll('.js-theme-toggle').forEach(function(btn) {
+        if (current === 'dark') {
+          btn.innerHTML = '<i class="fa-solid fa-sun" style="color:#fbbf24;"></i> <span class="theme-toggle-label">Light</span>';
+          btn.setAttribute('title', 'Ubah ke Light Mode');
+        } else {
+          btn.innerHTML = '<i class="fa-solid fa-moon"></i> <span class="theme-toggle-label">Dark</span>';
+          btn.setAttribute('title', 'Ubah ke Dark Mode');
+        }
+      });
+    }
+
+    function toggleEdukaraTheme() {
+      var current = document.documentElement.getAttribute('data-theme') || 'light';
+      var next = current === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try {
+        localStorage.setItem('edukara-theme', next);
+      } catch (e) {}
+      updateThemeToggleButtons();
+    }
+
+    document.addEventListener('DOMContentLoaded', updateThemeToggleButtons);
+  </script>
 
   @stack('scripts')
 </body>

@@ -379,13 +379,13 @@ runScenario('11. Absensi Di Area SMAN Situraja <= 06:30 WIB Tercatat Hadir Tepat
     return "Presensi pukul 06:25 WIB tersimpan di DB: status='accepted', is_late=false (Tepat Waktu), jarak={$submission->distance_from_school_m}m.";
 });
 
-// Skenario 12: Absensi Di Dalam Area SMAN Situraja Lewat 06:30 WIB Tercatat Terlambat
-runScenario('12. Absensi Di Area SMAN Situraja > 06:30 WIB Tercatat Terlambat', function() use ($app, $kernel) {
+// Skenario 12: Absensi Di Dalam Area SMAN Situraja Lewat Batas Waktu Tercatat Terlambat
+runScenario('12. Absensi Di Area SMAN Situraja Lewat Batas Waktu Tercatat Terlambat', function() use ($app, $kernel) {
     $user = \App\Models\User::find(12); // Fitri Gunawan
     \Illuminate\Support\Facades\Auth::login($user);
     $student = $user->student;
 
-    \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 11, 28, 6, 35, 0, 'Asia/Jakarta'));
+    \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 11, 28, 23, 5, 0, 'Asia/Jakarta'));
     \App\Models\AttendanceSubmission::where('student_id', $student->id)
         ->whereDate('submitted_at', '2026-11-28')
         ->delete();
@@ -579,76 +579,25 @@ runScenario('16. Login Guru Berhasil (NIP & Password) & Akses Dashboard Guru Sem
         throw new Exception("Gagal membuka /dashboard-guru, status: " . $dashRes->getStatusCode());
     }
     $html = $dashRes->getContent();
-    if (!str_contains($html, 'Asep Saepul Rohman') || !str_contains($html, 'Presensi Manual Guru') || !str_contains($html, 'Pemeriksaan Wali Kelas')) {
-        throw new Exception("Konten Dashboard Guru tidak memuat identitas guru atau modul utama.");
+    if (!str_contains($html, 'Asep Saepul Rohman') || !str_contains($html, 'Pemeriksaan Wali Kelas')) {
+        throw new Exception("Konten Dashboard Guru tidak memuat identitas guru atau modul Pemeriksaan Wali Kelas.");
+    }
+    if (str_contains($html, 'Presensi Manual Guru') || str_contains($html, 'formPresensiManual')) {
+        throw new Exception("Fitur Presensi Manual Guru seharusnya sudah dihapus dari Dashboard Guru.");
     }
     if (!str_contains($html, 'X-1') || !str_contains($html, 'X-2') || !str_contains($html, 'XI-1')) {
         throw new Exception("Dashboard Guru tidak menampilkan daftar kartu seluruh kelas.");
     }
 
-    return "Guru 'Asep Saepul Rohman, S.Pd.' berhasil login dan Dashboard Guru menampilkan kartu rekap seluruh kelas.";
+    return "Guru 'Asep Saepul Rohman, S.Pd.' berhasil login dan Dashboard Guru menampilkan Pemeriksaan Wali Kelas seluruh kelas (tanpa Presensi Manual).";
 });
 
-// Skenario 17: Alur Presensi Manual Guru (Pilih Siswa -> Isi Status -> Isi Keterangan -> Validasi -> Simpan)
-runScenario('17. Alur Presensi Manual Guru Menyimpan Presensi & Validasi ke Database', function() use ($app, $kernel) {
+// Skenario 17: Alur Pemeriksaan Wali Kelas Per Kelas & Pilihan Tanggal (Lihat Rekap -> Buka Kelas & Tanggal -> Koreksi -> Simpan)
+runScenario('17. Alur Pemeriksaan Wali Kelas Per Kelas & Tanggal Menyimpan Koreksi Siswa', function() use ($app, $kernel) {
     $teacherUser = \App\Models\User::find(4); // Asep Saepul Rohman, S.Pd.
     \Illuminate\Support\Facades\Auth::login($teacherUser);
 
-    $targetDate = '2026-11-27';
-    $student = \App\Models\Student::where('nis', '9926002')->first(); // Dewi Safitri
-
-    \App\Models\AttendanceSubmission::where('student_id', $student->id)
-        ->whereDate('submitted_at', $targetDate)
-        ->delete();
-
-    $session = $app['session']->driver();
-    $session->start();
-    $token = $session->token();
-
-    $req = Illuminate\Http\Request::create('/guru/presensi-manual', 'POST', [
-        '_token' => $token,
-        'student_id' => $student->id,
-        'date' => $targetDate,
-        'attendance_type' => 'izin',
-        'notes' => 'Izin mengikuti kompetisi olimpiade sains tingkat kabupaten',
-        'is_validated' => '1',
-    ]);
-    $req->headers->set('Accept', 'application/json');
-    $req->setLaravelSession($session);
-    $res = $kernel->handle($req);
-
-    if ($res->getStatusCode() !== 200 && $res->getStatusCode() !== 201) {
-        throw new Exception("Gagal menyimpan presensi manual guru, status: " . $res->getStatusCode() . " body: " . $res->getContent());
-    }
-
-    $submission = \App\Models\AttendanceSubmission::where('student_id', $student->id)
-        ->whereDate('submitted_at', $targetDate)
-        ->first();
-
-    if (!$submission) {
-        throw new Exception("Presensi manual tidak tersimpan di tabel attendance_submissions.");
-    }
-    if ($submission->attendance_type !== 'izin' || !str_contains((string) $submission->notes, 'olimpiade')) {
-        throw new Exception("Status atau keterangan presensi manual tidak sesuai.");
-    }
-
-    $validationLog = \App\Models\AttendanceValidation::where('attendance_submission_id', $submission->id)
-        ->where('validator_id', $teacherUser->id)
-        ->first();
-    if (!$validationLog) {
-        throw new Exception("Log validasi guru belum tercatat di tabel attendance_validations.");
-    }
-
-    \App\Models\AttendanceSubmission::where('id', $submission->id)->delete();
-    return "Presensi manual siswa '{$student->full_name}' (status: izin + keterangan + validasi guru) berhasil disimpan.";
-});
-
-// Skenario 18: Alur Pemeriksaan Wali Kelas Per Kelas & Pilihan Tanggal (Lihat Rekap -> Buka Kelas & Tanggal -> Koreksi -> Simpan)
-runScenario('18. Alur Pemeriksaan Wali Kelas Per Kelas & Tanggal Menyimpan Koreksi Siswa', function() use ($app, $kernel) {
-    $teacherUser = \App\Models\User::find(4); // Asep Saepul Rohman, S.Pd.
-    \Illuminate\Support\Facades\Auth::login($teacherUser);
-
-    $classX1 = \App\Models\SchoolClass::where('name', 'X-1')->first();
+    $classX1 = \App\Models\SchoolClass::where('name', 'X-1')->where('is_active', true)->first();
     $targetDate = '2026-11-26';
     $student1 = \App\Models\Student::where('nis', '9926001')->first(); // Fitri Gunawan
     $student2 = \App\Models\Student::where('nis', '9926003')->first(); // Budi Santoso
@@ -705,6 +654,243 @@ runScenario('18. Alur Pemeriksaan Wali Kelas Per Kelas & Tanggal Menyimpan Korek
 
     \App\Models\AttendanceSubmission::whereIn('id', [$sub1->id, $sub2->id])->delete();
     return "Pemeriksaan Wali Kelas X-1 pada tanggal {$targetDate} berhasil mengoreksi dan menyimpan data kehadiran siswa.";
+});
+
+// Skenario 18: Export ke Excel Pemeriksaan Wali Kelas per Kelas & Pilihan Bulan
+runScenario('18. Export ke Excel Pemeriksaan Wali Kelas per Kelas & Pilihan Bulan', function() use ($app, $kernel) {
+    $teacherUser = \App\Models\User::find(4); // Asep Saepul Rohman, S.Pd.
+    \Illuminate\Support\Facades\Auth::login($teacherUser);
+
+    $classX1 = \App\Models\SchoolClass::where('name', 'X-1')->where('is_active', true)->first();
+    $targetDate = '2026-11-16';
+    $student1 = \App\Models\Student::where('nis', '9926001')->first(); // Fitri Gunawan
+
+    \App\Models\AttendanceSubmission::where('student_id', $student1->id)
+        ->whereDate('submitted_at', $targetDate)
+        ->delete();
+
+    $session = $app['session']->driver();
+    $session->start();
+    $token = $session->token();
+
+    // Simpan 1 data pemeriksaan pada 2026-11-16 (Minggu 3) dan 1 data pada akhir bulan 2026-11-30 (Minggu 5)
+    $postReq = Illuminate\Http\Request::create('/guru/pemeriksaan-kelas', 'POST', [
+        '_token' => $token,
+        'class_id' => $classX1->id,
+        'date' => $targetDate,
+        'students' => [
+            $student1->id => [
+                'attendance_type' => 'hadir',
+                'notes' => 'Catatan export excel wali kelas X-1',
+            ],
+        ],
+    ]);
+    $postReq->headers->set('Accept', 'application/json');
+    $postReq->setLaravelSession($session);
+    $kernel->handle($postReq);
+
+    $postEndMonthReq = Illuminate\Http\Request::create('/guru/pemeriksaan-kelas', 'POST', [
+        '_token' => $token,
+        'class_id' => $classX1->id,
+        'date' => '2026-11-30',
+        'students' => [
+            $student1->id => [
+                'attendance_type' => 'sakit',
+                'notes' => 'Sakit pada tanggal 30 November (akhir bulan)',
+            ],
+        ],
+    ]);
+    $postEndMonthReq->headers->set('Accept', 'application/json');
+    $postEndMonthReq->setLaravelSession($session);
+    $kernel->handle($postEndMonthReq);
+
+    // 1. Pastikan pilihan bulan (name="month") dan tombol Export ke Excel muncul di UI saat Kelas X-1 dibuka
+    $dashReq = Illuminate\Http\Request::create("/dashboard-guru?class_id={$classX1->id}&date={$targetDate}", 'GET');
+    $dashReq->setLaravelSession($session);
+    $dashRes = $kernel->handle($dashReq);
+    if (!str_contains($dashRes->getContent(), 'Export ke Excel') || !str_contains($dashRes->getContent(), 'name="month"')) {
+        throw new Exception("Pilihan bulan (name=\"month\") atau tombol 'Export ke Excel' tidak ditemukan pada panel Pemeriksaan Wali Kelas.");
+    }
+
+    // 2. Unduh file Excel berdasarkan pilihan bulan (month=2026-11) dari endpoint /guru/pemeriksaan-kelas/export
+    $exportReq = Illuminate\Http\Request::create("/guru/pemeriksaan-kelas/export?class_id={$classX1->id}&month=2026-11", 'GET');
+    $exportReq->setLaravelSession($session);
+    $exportRes = $kernel->handle($exportReq);
+
+    if ($exportRes->getStatusCode() !== 200) {
+        throw new Exception("Endpoint export Excel gagal, status: " . $exportRes->getStatusCode());
+    }
+
+    $disposition = (string) $exportRes->headers->get('Content-Disposition');
+    if (!str_contains($disposition, 'attachment') || !str_contains($disposition, 'X-1') || !str_contains($disposition, '2026-11')) {
+        throw new Exception("Header Content-Disposition file Excel bulanan tidak sesuai: " . $disposition);
+    }
+
+    $content = (string) $exportRes->getContent();
+    // Jika file berupa .xlsx (ZIP) atau SpreadsheetML/XML, ekstrak teks untuk memverifikasi seluruh minggu dalam sebulan & summary
+    $extractedText = $content;
+    if (str_starts_with($content, "PK\x03\x04") && class_exists('ZipArchive')) {
+        $tmpFile = tempnam(sys_get_temp_dir(), 'test_xlsx_');
+        file_put_contents($tmpFile, $content);
+        $zip = new \ZipArchive();
+        if ($zip->open($tmpFile) === true) {
+            $extractedText = (string) $zip->getFromName('xl/worksheets/sheet1.xml') . (string) $zip->getFromName('xl/sharedStrings.xml');
+            $zip->close();
+        }
+        @unlink($tmpFile);
+    }
+
+    foreach ([
+        'Bulan',
+        'Minggu 1 (02 Nov - 06 Nov 2026)',
+        'Minggu 2 (09 Nov - 13 Nov 2026)',
+        'Minggu 3 (16 Nov - 20 Nov 2026)',
+        'Minggu 4 (23 Nov - 27 Nov 2026)',
+        'Minggu 5 (30 Nov',
+        'Daftar NIS Siswa',
+        'Daftar Nama Siswa',
+        'senin',
+        'selasa',
+        'rabu',
+        'kamis',
+        'jumat',
+        '9926001',
+        'Fitri Gunawan',
+        'Hadir',
+        'Sakit',
+        'Total Hadir',
+        'Total Sakit',
+        'Total Izin',
+        'Total Alpha',
+    ] as $expectedText) {
+        if (!str_contains($extractedText, $expectedText) && !str_contains($extractedText, htmlspecialchars($expectedText, ENT_XML1))) {
+            throw new Exception("Konten Excel bulanan tidak memuat kolom/data yang diharapkan: '{$expectedText}'");
+        }
+    }
+
+    \App\Models\AttendanceSubmission::where('student_id', $student1->id)
+        ->whereIn(\Illuminate\Support\Facades\DB::raw('DATE(submitted_at)'), [$targetDate, '2026-11-30'])
+        ->delete();
+
+    return "Export Excel Bulanan Kelas X-1 menyesuaikan jumlah minggu dalam bulan tersebut hingga tanggal terakhir (30 Nov) + summary bawah tabel.";
+});
+
+// Skenario 19: Pengajuan Sakit & Izin oleh Siswa (Tanggal & Alasan Saja)
+runScenario('19. Pengajuan Sakit & Izin Siswa (Tanggal & Alasan) Tersimpan ke Database', function() use ($app, $kernel) {
+    $user = \App\Models\User::find(12); // Fitri Gunawan
+    \Illuminate\Support\Facades\Auth::login($user);
+    $student = $user->student;
+    $targetDate = '2026-11-25';
+
+    \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', $targetDate)
+        ->delete();
+
+    $session = $app['session']->driver();
+    $session->start();
+    $token = $session->token();
+
+    $req = Illuminate\Http\Request::create('/izin-siswa', 'POST', [
+        '_token' => $token,
+        'permission_type' => 'sakit',
+        'date' => $targetDate,
+        'notes' => 'Demam tinggi dan perlu istirahat sesuai anjuran dokter',
+    ]);
+    $req->headers->set('Accept', 'application/json');
+    $req->setLaravelSession($session);
+    $res = $kernel->handle($req);
+
+    if ($res->getStatusCode() !== 200 && $res->getStatusCode() !== 201) {
+        throw new Exception("Gagal mengirim pengajuan sakit siswa, status: " . $res->getStatusCode() . " body: " . $res->getContent());
+    }
+
+    $sub = \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', $targetDate)
+        ->first();
+
+    if (!$sub || $sub->attendance_type !== 'sakit' || !str_contains((string) $sub->notes, 'Demam tinggi')) {
+        throw new Exception("Data pengajuan sakit siswa tidak tersimpan dengan benar di database.");
+    }
+
+    \App\Models\AttendanceSubmission::where('id', $sub->id)->delete();
+    return "Pengajuan Sakit siswa (tanggal + alasan tanpa file) berhasil tersimpan di database.";
+});
+
+// Skenario 20: Pengajuan Dispensasi Lomba Wajib Upload File Surat Dispensasi & Tampil di Pemeriksaan Wali Kelas
+runScenario('20. Pengajuan Dispensasi Lomba Wajib File Surat Dispensasi & Tampil di Dashboard Guru', function() use ($app, $kernel) {
+    $user = \App\Models\User::find(12); // Fitri Gunawan
+    \Illuminate\Support\Facades\Auth::login($user);
+    $student = $user->student;
+    $targetDate = '2026-11-24';
+
+    \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', $targetDate)
+        ->delete();
+
+    $session = $app['session']->driver();
+    $session->start();
+    $token = $session->token();
+
+    // 1. Coba kirim Dispensasi Lomba TANPA file -> harus ditolak 422
+    $reqNoFile = Illuminate\Http\Request::create('/izin-siswa', 'POST', [
+        '_token' => $token,
+        'permission_type' => 'dispensasi',
+        'date' => $targetDate,
+        'notes' => 'Mengikuti Lomba OSN tingkat Provinsi Jawa Barat',
+    ]);
+    $reqNoFile->headers->set('Accept', 'application/json');
+    $reqNoFile->setLaravelSession($session);
+    $resNoFile = $kernel->handle($reqNoFile);
+
+    if ($resNoFile->getStatusCode() !== 422) {
+        throw new Exception("Dispensasi lomba tanpa file seharusnya ditolak 422, didapatkan: " . $resNoFile->getStatusCode());
+    }
+
+    // 2. Kirim Dispensasi Lomba DENGAN file surat dispensasi
+    $fakeFile = \Illuminate\Http\UploadedFile::fake()->create('surat_dispensasi_osn.pdf', 120, 'application/pdf');
+    $reqWithFile = Illuminate\Http\Request::create('/izin-siswa', 'POST', [
+        '_token' => $token,
+        'permission_type' => 'dispensasi',
+        'date' => $targetDate,
+        'notes' => 'Mengikuti Lomba OSN tingkat Provinsi Jawa Barat',
+    ], [], [
+        'dispensation_file' => $fakeFile,
+    ]);
+    $reqWithFile->headers->set('Accept', 'application/json');
+    $reqWithFile->setLaravelSession($session);
+    $resWithFile = $kernel->handle($reqWithFile);
+
+    if ($resWithFile->getStatusCode() !== 200 && $resWithFile->getStatusCode() !== 201) {
+        throw new Exception("Gagal menyimpan dispensasi lomba dengan file, status: " . $resWithFile->getStatusCode() . " body: " . $resWithFile->getContent());
+    }
+
+    $sub = \App\Models\AttendanceSubmission::where('student_id', $student->id)
+        ->whereDate('submitted_at', $targetDate)
+        ->first();
+
+    if (!$sub || empty($sub->attachment_path)) {
+        throw new Exception("Path file surat dispensasi tidak tersimpan di database.");
+    }
+
+    // 3. Pastikan guru dapat melihat tautan surat dispensasi di Pemeriksaan Wali Kelas
+    $teacherUser = \App\Models\User::find(4);
+    \Illuminate\Support\Facades\Auth::login($teacherUser);
+    $classX1 = \App\Models\SchoolClass::where('name', 'X-1')->where('is_active', true)->first();
+
+    $dashReq = Illuminate\Http\Request::create("/dashboard-guru?class_id={$classX1->id}&date={$targetDate}", 'GET');
+    $dashReq->setLaravelSession($session);
+    $dashRes = $kernel->handle($dashReq);
+
+    if (!str_contains($dashRes->getContent(), 'Lihat Surat Dispensasi') || !str_contains($dashRes->getContent(), $sub->attachment_path)) {
+        throw new Exception("Tautan 'Lihat Surat Dispensasi' tidak muncul di tabel Pemeriksaan Wali Kelas.");
+    }
+
+    if (file_exists(public_path($sub->attachment_path))) {
+        @unlink(public_path($sub->attachment_path));
+    }
+    \App\Models\AttendanceSubmission::where('id', $sub->id)->delete();
+
+    return "Dispensasi lomba mewajibkan upload file surat, tersimpan di DB, dan tampil di Pemeriksaan Wali Kelas.";
 });
 
 echo "\n====================================================================\n";

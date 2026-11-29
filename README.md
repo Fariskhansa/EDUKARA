@@ -36,8 +36,7 @@
 
 ### C. Portal & Dashboard Guru / Wali Kelas
 - **Login Guru (NIP & Password):** Autentikasi khusus pendidik dan wali kelas menggunakan **Nomor Induk Pegawai (NIP)** dan **Password**.
-- **Presensi Manual Guru:** Memungkinkan guru menginput kehadiran siswa lintas kelas yang mengalami kendala perangkat GPS atau menyerahkan surat keterangan langsung.
-- **Pemeriksaan Wali Kelas Per Kelas & Filter Tanggal:** Menampilkan ringkasan kehadiran yang dikelompokkan per kartu kelas (`Kelas X-1`, `Kelas X-2`, `Kelas XI-1`, dst.), dilengkapi pemilih tanggal (*date picker*) saat kelas dibuka untuk memeriksa dan mengoreksi status kehadiran siswa.
+- **Pemeriksaan Wali Kelas Per Kelas, Filter Tanggal & Export Excel Bulanan:** Menampilkan ringkasan kehadiran yang dikelompokkan per kartu kelas (`Kelas X-1`, `Kelas X-2`, `Kelas XI-1`, dst.), dilengkapi pemilih tanggal (*date picker*) saat kelas dibuka untuk memeriksa dan mengoreksi status kehadiran siswa, serta fitur **Export ke Excel (`.xlsx`)** rekap kehadiran bulanan dengan pilihan bulan.
 
 ---
 
@@ -55,11 +54,8 @@
    - Waktu server **$>$ 06.30 WIB** $\rightarrow$ **Terlambat**
 6. **Data presensi disimpan ke database** (`attendance_submissions`).
 
-### B. Alur Presensi Manual Guru
-> **Pilih Siswa** (cakupan semua kelas) $\rightarrow$ **Isi Status** (*Hadir, Terlambat, Izin, Sakit, Alpa*) $\rightarrow$ **Isi Keterangan** $\rightarrow$ **Centang Validasi Guru** $\rightarrow$ **Simpan Presensi** (tersimpan di `attendance_submissions` dan `attendance_validations`).
-
-### C. Alur Pemeriksaan Wali Kelas
-> **Lihat Rekap Per Kelas** (kartu ringkasan tiap kelas) $\rightarrow$ **Buka Kelas & Pilih Tanggal Absensi** $\rightarrow$ **Periksa Data Siswa** $\rightarrow$ **Koreksi Jika Ada Ketidaksesuaian** (ubah status & tambah catatan pemeriksaan) $\rightarrow$ **Simpan Pemeriksaan**.
+### B. Alur Pemeriksaan Wali Kelas & Export Excel Bulanan
+> **Lihat Rekap Per Kelas** (kartu ringkasan tiap kelas) $\rightarrow$ **Buka Kelas & Pilih Tanggal Absensi** $\rightarrow$ **Periksa Data Siswa** $\rightarrow$ **Koreksi Jika Ada Ketidaksesuaian** (ubah status & tambah catatan pemeriksaan) $\rightarrow$ **Simpan Pemeriksaan** atau **Pilih Bulan & Export ke Excel (`.xlsx`)**.
 
 ---
 

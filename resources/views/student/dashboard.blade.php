@@ -27,8 +27,12 @@
         </a>
       </div>
 
-      <!-- User Profile & Logout -->
+      <!-- Theme Toggle, User Profile & Logout -->
       <div class="header-user-menu">
+        <button type="button" class="btn-theme-toggle js-theme-toggle" onclick="toggleEdukaraTheme()" aria-label="Ganti Tema Light/Dark">
+          <i class="fa-solid fa-moon"></i> <span class="theme-toggle-label">Dark</span>
+        </button>
+
         <div class="user-pill">
           <div class="user-avatar" aria-hidden="true">
             {{ strtoupper(substr($student->full_name, 0, 1)) }}
@@ -63,10 +67,10 @@
         </div>
       @endif
 
-      @if($errors->has('gps'))
+      @if($errors->any())
         <div class="alert alert-danger" role="alert" style="background:#fef2f2;color:#991b1b;border:1px solid #f87171;padding:12px 16px;border-radius:10px;margin-bottom:16px;display:flex;align-items:center;gap:10px;font-weight:600;">
           <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-          <span>{{ $errors->first('gps') }}</span>
+          <span>{{ $errors->first() }}</span>
         </div>
       @endif
 
@@ -111,12 +115,28 @@
                       </span>
                       <span class="status-time">Tercatat: {{ \Carbon\Carbon::parse($todaySubmission->submitted_at)->format('H:i') }} WIB</span>
                     </div>
-                    <h2 class="status-heading">Kehadiran Hari Ini Sudah Tercatat</h2>
+                    @php
+                      $todayType = $todaySubmission->attendance_type ?: ($todaySubmission->is_late ? 'terlambat' : 'hadir');
+                      $todayTypeLabel = match($todayType) {
+                        'sakit' => 'Sakit',
+                        'izin' => !empty($todaySubmission->attachment_path) ? 'Dispensasi Lomba' : 'Izin',
+                        'terlambat' => 'Terlambat',
+                        default => 'Hadir (Tepat Waktu)',
+                      };
+                    @endphp
+                    <h2 class="status-heading">
+                      {{ in_array($todayType, ['sakit', 'izin'], true) ? 'Pengajuan ' . $todayTypeLabel . ' Hari Ini Tercatat' : 'Kehadiran Hari Ini Sudah Tercatat' }}
+                    </h2>
                     <p class="status-desc">
-                      Presensi kehadiran telah tersimpan di sistem. 
-                      Status: <strong>{{ $todaySubmission->is_late ? 'Terlambat' : 'Hadir (Tepat Waktu)' }}</strong> 
-                      @if($todaySubmission->geofence_flag === 'inside')
+                      Data kehadiran telah tersimpan di sistem. 
+                      Status: <strong>{{ $todayTypeLabel }}</strong>
+                      @if(!empty($todaySubmission->notes))
+                        • Keterangan: <em>{{ $todaySubmission->notes }}</em>
+                      @elseif($todaySubmission->geofence_flag === 'inside')
                         • Lokasi tervalidasi di SMAN Situraja ({{ (int) round($todaySubmission->distance_from_school_m ?? 0) }}m).
+                      @endif
+                      @if(!empty($todaySubmission->attachment_path))
+                        • <a href="{{ asset($todaySubmission->attachment_path) }}" target="_blank" rel="noopener" style="color:#1e73be;font-weight:700;text-decoration:underline;">Lihat Surat Dispensasi</a>
                       @endif
                     </p>
                   </div>
@@ -189,11 +209,11 @@
                     <span class="status-pill status-pill--alert">
                       <i class="fa-solid fa-circle-dot"></i> Belum Melakukan Absensi
                     </span>
-                    <span class="status-time">Sesi Masuk Aktif (Batas 06.30 WIB)</span>
+                    <span class="status-time">Sesi Masuk Aktif (Batas {{ str_replace(':', '.', $schoolConfig['late_cutoff'] ?? '23.00') }} WIB)</span>
                   </div>
                   <h2 class="status-heading">Catat Kehadiran Sekarang</h2>
                   <p class="status-desc">
-                    Pastikan berada di lingkungan <strong>SMAN Situraja</strong> (Jl. Kaum No. 14 Situraja) kelas <strong>{{ $currentClass ? $currentClass->name : 'X-1' }}</strong>. Presensi lewat pukul 06.30 WIB otomatis tercatat Terlambat.
+                    Pastikan GPS perangkat aktif di <strong>{{ !empty($schoolConfig['test_mode_nearby']) ? 'Area Sekitar Anda (Mode Test)' : 'SMAN Situraja' }}</strong> kelas <strong>{{ $currentClass ? $currentClass->name : 'X-1' }}</strong>. Presensi lewat pukul {{ str_replace(':', '.', $schoolConfig['late_cutoff'] ?? '23.00') }} WIB otomatis tercatat Terlambat.
                   </p>
                 </div>
               </div>
@@ -381,7 +401,7 @@
           <div>
             <span style="font-size:0.7rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.04em;display:block;">Waktu Server (WIB)</span>
             <strong id="serverTimeClock" style="font-size:1.3rem;font-weight:800;color:#092540;">{{ $schoolConfig['server_time_display'] ?? now('Asia/Jakarta')->format('H:i:s') }} WIB</strong>
-            <span style="font-size:0.75rem;color:#64748b;display:block;">Batas Tepat Waktu: <strong>06.30 WIB</strong></span>
+            <span style="font-size:0.75rem;color:#64748b;display:block;">Batas Tepat Waktu: <strong>{{ str_replace(':', '.', $schoolConfig['late_cutoff'] ?? '23.00') }} WIB</strong></span>
           </div>
           <div style="text-align:right;">
             <span style="font-size:0.7rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.04em;display:block;margin-bottom:4px;">Status Kehadiran</span>
@@ -529,7 +549,7 @@
   </dialog>
 
   <!-- ============================================================
-       MODAL DIALOG 4: PENGAJUAN IZIN / SAKIT (FORM MODAL)
+       MODAL DIALOG 4: PENGAJUAN IZIN / SAKIT / DISPENSASI LOMBA
        ============================================================ -->
   <dialog id="modalIzin" class="app-dialog">
     <div class="dialog-content">
@@ -539,35 +559,89 @@
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
-      <div class="dialog-body">
-        <div class="permission-form-mock">
-          <p class="dialog-instruction">
-            Lengkapi formulir di bawah untuk menyampaikan permohonan izin atau surat keterangan sakit resmi ke pihak sekolah:
-          </p>
-          <div class="form-group-mock">
-            <label class="form-label-mock">Jenis Pengajuan</label>
-            <div class="permission-type-pills">
-              <span class="type-pill-active"><i class="fa-solid fa-notes-medical"></i> Sakit</span>
-              <span class="type-pill"><i class="fa-solid fa-house-chimney-user"></i> Izin Keperluan</span>
-              <span class="type-pill"><i class="fa-solid fa-medal"></i> Dispensasi Lomba</span>
+
+      <form action="{{ route('student.permission.submit') }}" method="POST" enctype="multipart/form-data" id="formPengajuanIzin">
+        @csrf
+        <div class="dialog-body">
+          <div class="permission-form-mock">
+            <p class="dialog-instruction">
+              Pilih jenis pengajuan, tanggal, dan isi alasan ketidakhadiran. Khusus untuk <strong>Dispensasi Lomba</strong>, wajib mengunggah file surat dispensasi:
+            </p>
+
+            <!-- 1. Jenis Pengajuan -->
+            <div class="form-group-mock">
+              <label class="form-label-mock">1. Jenis Pengajuan <span style="color:#dc2626;">*</span></label>
+              <div class="permission-type-pills" id="permissionTypeGroup">
+                <label style="cursor:pointer;">
+                  <input type="radio" name="permission_type" value="sakit" checked onchange="toggleInputSuratDispensasi()" style="display:none;">
+                  <span class="type-pill-item type-pill-active" data-pill="sakit"><i class="fa-solid fa-notes-medical"></i> Sakit</span>
+                </label>
+                <label style="cursor:pointer;">
+                  <input type="radio" name="permission_type" value="izin" onchange="toggleInputSuratDispensasi()" style="display:none;">
+                  <span class="type-pill-item type-pill" data-pill="izin"><i class="fa-solid fa-house-chimney-user"></i> Izin Keperluan</span>
+                </label>
+                <label style="cursor:pointer;">
+                  <input type="radio" name="permission_type" value="dispensasi" onchange="toggleInputSuratDispensasi()" style="display:none;">
+                  <span class="type-pill-item type-pill" data-pill="dispensasi"><i class="fa-solid fa-medal"></i> Dispensasi Lomba</span>
+                </label>
+              </div>
             </div>
-          </div>
-          <div class="form-group-mock">
-            <label class="form-label-mock">Keterangan / Alasan</label>
-            <textarea class="form-textarea-mock" rows="3" placeholder="Tuliskan keterangan singkat alasan ketidakhadiran..." readonly></textarea>
-          </div>
-          <div class="permission-info-box">
-            <i class="fa-solid fa-circle-check text-success"></i>
-            <div>
-              <strong>Integrasi Pengajuan Izin</strong>
-              <p>Formulir izin online terhubung ke wali kelas dan sistem absensi sekolah.</p>
+
+            <!-- 2. Tanggal Pengajuan -->
+            <div class="form-group-mock">
+              <label for="permissionDateInput" class="form-label-mock">2. Tanggal Izin / Sakit <span style="color:#dc2626;">*</span></label>
+              <input type="date"
+                     id="permissionDateInput"
+                     name="date"
+                     value="{{ old('date', now('Asia/Jakarta')->toDateString()) }}"
+                     required
+                     style="width:100%;padding:10px 14px;border-radius:8px;border:1px solid #cbd5e1;font-family:inherit;font-size:0.875rem;color:#0f172a;background:#ffffff;box-sizing:border-box;">
+            </div>
+
+            <!-- 3. Alasan / Keterangan -->
+            <div class="form-group-mock">
+              <label for="permissionNotesInput" class="form-label-mock">3. Alasan / Keterangan <span style="color:#dc2626;">*</span></label>
+              <textarea id="permissionNotesInput"
+                        name="notes"
+                        class="form-textarea-mock"
+                        rows="3"
+                        placeholder="Tuliskan alasan singkat izin, keterangan sakit, atau nama kegiatan lomba..."
+                        required
+                        style="background:#ffffff;border-color:#cbd5e1;box-sizing:border-box;">{{ old('notes') }}</textarea>
+            </div>
+
+            <!-- 4. Upload File Surat Dispensasi (Khusus Dispensasi Lomba) -->
+            <div class="form-group-mock" id="groupFileDispensasi" style="display:none;background:#eff6ff;border:1.5px dashed #3b82f6;padding:12px 14px;border-radius:10px;">
+              <label for="inputFileDispensasi" class="form-label-mock" style="color:#1e3a8a;">
+                <i class="fa-solid fa-file-arrow-up text-primary"></i> 4. Unggah File Surat Dispensasi Lomba <span style="color:#dc2626;">*</span>
+              </label>
+              <input type="file"
+                     id="inputFileDispensasi"
+                     name="dispensation_file"
+                     accept=".pdf,.jpg,.jpeg,.png"
+                     style="width:100%;margin-top:6px;font-size:0.8125rem;color:#1e293b;">
+              <small style="display:block;margin-top:4px;font-size:0.75rem;color:#475569;">
+                Format yang didukung: <strong>PDF, JPG, JPEG, atau PNG</strong> (Maks. 5 MB).
+              </small>
+            </div>
+
+            <div class="permission-info-box">
+              <i class="fa-solid fa-circle-check text-success"></i>
+              <div>
+                <strong>Terhubung ke Wali Kelas</strong>
+                <p>Data pengajuan dan surat dispensasi langsung tercatat di tabel Pemeriksaan Wali Kelas.</p>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-      <div class="dialog-footer">
-        <button type="button" class="btn btn-secondary" onclick="document.getElementById('modalIzin').close()">Tutup</button>
-      </div>
+
+        <div class="dialog-footer" style="display:flex;justify-content:space-between;gap:10px;">
+          <button type="button" class="btn btn-secondary" onclick="document.getElementById('modalIzin').close()">Batal</button>
+          <button type="submit" class="btn btn-action-primary" style="padding:10px 22px;font-size:0.9rem;">
+            <i class="fa-solid fa-paper-plane"></i> Kirim Pengajuan
+          </button>
+        </div>
+      </form>
     </div>
   </dialog>
 
@@ -626,14 +700,18 @@
     }
 
     const totalSeconds = parseInt(h, 10) * 3600 + parseInt(m, 10) * 60 + parseInt(s, 10);
-    const cutoffSeconds = 6 * 3600 + 30 * 60; // 06:30:00 WIB
+    const cutoffParts = String(SCHOOL_CONFIG.late_cutoff || '23:00').split(':');
+    const cutoffH = parseInt(cutoffParts[0] || '23', 10);
+    const cutoffM = parseInt(cutoffParts[1] || '00', 10);
+    const cutoffSeconds = cutoffH * 3600 + cutoffM * 60;
     const isLateNow = totalSeconds > cutoffSeconds;
+    const cutoffDisplay = `${String(cutoffH).padStart(2, '0')}.${String(cutoffM).padStart(2, '0')}`;
 
     const badgeEl = document.getElementById('serverStatusBadge');
     if (badgeEl) {
       if (isLateNow) {
         badgeEl.className = 'status-pill status-pill--warning';
-        badgeEl.innerHTML = '<i class="fa-solid fa-clock"></i> Terlambat (&gt; 06.30)';
+        badgeEl.innerHTML = `<i class="fa-solid fa-clock"></i> Terlambat (&gt; ${cutoffDisplay})`;
       } else {
         badgeEl.className = 'status-pill status-pill--success';
         badgeEl.innerHTML = '<i class="fa-solid fa-check"></i> Hadir (Tepat Waktu)';
@@ -754,6 +832,13 @@
         const lat = position.coords.latitude;
         const lng = position.coords.longitude;
         const acc = position.coords.accuracy || 0;
+
+        // Jika Mode Test Area Sekitar aktif, otomatis jadikan lokasi pengguna saat ini sebagai titik pusat
+        if (SCHOOL_CONFIG.test_mode_nearby) {
+          SCHOOL_CONFIG.lat = lat;
+          SCHOOL_CONFIG.lng = lng;
+        }
+
         const dist = hitungJarakMeter(lat, lng, Number(SCHOOL_CONFIG.lat), Number(SCHOOL_CONFIG.lng));
 
         currentGpsState.latitude = lat;
@@ -771,6 +856,20 @@
         }
       },
       function(error) {
+        // Jika Mode Test Area Sekitar aktif namun perangkat laptop terkendala layanan lokasi Windows,
+        // gunakan koordinat area sekitar otomatis agar user tetap dapat menguji alur simpan absensi
+        if (SCHOOL_CONFIG.test_mode_nearby) {
+          const fallbackLat = Number(SCHOOL_CONFIG.lat || -6.8640);
+          const fallbackLng = Number(SCHOOL_CONFIG.lng || 108.0325);
+          currentGpsState.latitude = fallbackLat;
+          currentGpsState.longitude = fallbackLng;
+          currentGpsState.accuracy = 10;
+          currentGpsState.distanceMeters = 0;
+          currentGpsState.isInsideSchool = true;
+          setGpsUiValid(fallbackLat, fallbackLng, 10, 0);
+          return;
+        }
+
         let reason = 'Gagal mengambil lokasi GPS. Pastikan izin lokasi (Location Permission) dan GPS perangkat sudah aktif.';
         if (error.code === error.PERMISSION_DENIED) {
           reason = 'Izin akses lokasi GPS ditolak. Aktifkan izin lokasi pada browser untuk melakukan absensi di SMAN Situraja.';
@@ -779,7 +878,7 @@
       },
       {
         enableHighAccuracy: true,
-        timeout: 10000,
+        timeout: 6000,
         maximumAge: 0,
       }
     );
@@ -807,6 +906,7 @@
           latitude: currentGpsState.latitude,
           longitude: currentGpsState.longitude,
           accuracy: currentGpsState.accuracy,
+          use_nearby_test: Boolean(SCHOOL_CONFIG.test_mode_nearby),
         }),
       });
 
@@ -853,7 +953,36 @@
 
   function bukaModalIzin() {
     const modal = document.getElementById('modalIzin');
-    if (modal) modal.showModal();
+    if (modal) {
+      modal.showModal();
+      toggleInputSuratDispensasi();
+    }
+  }
+
+  function toggleInputSuratDispensasi() {
+    const selectedRadio = document.querySelector('input[name="permission_type"]:checked');
+    const val = selectedRadio ? selectedRadio.value : 'sakit';
+    const fileGroup = document.getElementById('groupFileDispensasi');
+    const fileInput = document.getElementById('inputFileDispensasi');
+
+    document.querySelectorAll('#permissionTypeGroup .type-pill-item').forEach(el => {
+      if (el.getAttribute('data-pill') === val) {
+        el.className = 'type-pill-item type-pill-active';
+      } else {
+        el.className = 'type-pill-item type-pill';
+      }
+    });
+
+    if (fileGroup && fileInput) {
+      if (val === 'dispensasi') {
+        fileGroup.style.display = 'flex';
+        fileInput.required = true;
+      } else {
+        fileGroup.style.display = 'none';
+        fileInput.required = false;
+        fileInput.value = '';
+      }
+    }
   }
 </script>
 @endpush
