@@ -22,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'student.auth' => \App\Http\Middleware\EnsureUserIsStudent::class,
             'teacher.auth' => \App\Http\Middleware\EnsureUserIsTeacher::class,
             'violation.access' => \App\Http\Middleware\EnsureViolationAccess::class,
+            'parent.auth' => \App\Http\Middleware\EnsureParentAuthenticated::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

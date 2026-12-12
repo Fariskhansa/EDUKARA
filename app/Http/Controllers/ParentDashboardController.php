@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AttendanceSubmission;
+use App\Models\Student;
+use App\Models\StudentViolation;
+use App\Services\ViolationPointService;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class ParentDashboardController extends Controller
+{
+    /**
+     * Menampilkan Dashboard Orang Tua (Read-Only) yang terikat murni pada NIS di session.
+     */
+    public function index(Request $request, ViolationPointService $pointService): View
+    {
+        /** @var Student $student */
+        $student = $request->attributes->get('parent_student');
+
+        $validated = $request->validate([
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'search' => ['nullable', 'string', 'max:100'],
+        ], [
+            'end_date.after_or_equal' => 'Tanggal akhir tidak boleh lebih awal dari tanggal awal.',
+        ]);
+
+        $filters = [
+            'start_date' => $validated['start_date'] ?? null,
+            'end_date' => $validated['end_date'] ?? null,
+            'search' => trim((string) ($validated['search'] ?? '')),
+        ];
+
+        // Informasi kelas, tahun ajaran, wali kelas, dan data wali/orang tua
+        $enrollment = $student->currentEnrollment();
+        $currentClass = $enrollment?->schoolClass?->load(['academicYear', 'homeroomTeacher']);
+        $primaryGuardian = $student->guardians()
+            ->orderByDesc('guardian_student.is_primary_contact')
+            ->first();
+
+        // ------------------------------------------------------------------
+        // A. Statistik & Riwayat Presensi Siswa (Terkunci ke $student->id)
+        // ------------------------------------------------------------------
+        $attendanceStatsQuery = AttendanceSubmission::query()
+            ->where('student_id', $student->id);
+
+        if (!empty($filters['start_date'])) {
+            $attendanceStatsQuery->where(
+                'submitted_at',
+                '>=',
+                Carbon::parse($filters['start_date'], 'Asia/Jakarta')->startOfDay()
+            );
+        }
+        if (!empty($filters['end_date'])) {
+            $attendanceStatsQuery->where(
+                'submitted_at',
+                '<=',
+                Carbon::parse($filters['end_date'], 'Asia/Jakarta')->endOfDay()
+            );
+        }
+
+        $attendanceRowsForStats = (clone $attendanceStatsQuery)
+            ->select(['id', 'attendance_type', 'is_late', 'status'])
+            ->get();
+
+        $attendanceSummary = [
+            'hadir_tepat' => 0,
+            'terlambat' => 0,
+            'izin' => 0,
+            'sakit' => 0,
+            'izin_sakit' => 0,
+            'alpa' => 0,
+            'total_kehadiran' => 0,
+            'total_records' => $attendanceRowsForStats->count(),
+            'persentase_kehadiran' => 0.0,
+        ];
+
+        foreach ($attendanceRowsForStats as $row) {
+            $eff = $this->resolveAttendanceStatus($row);
+            if ($eff === 'hadir') {
+                $attendanceSummary['hadir_tepat']++;
+            } elseif ($eff === 'terlambat') {
+                $attendanceSummary['terlambat']++;
+            } elseif ($eff === 'izin') {
+                $attendanceSummary['izin']++;
+            } elseif ($eff === 'sakit') {
+                $attendanceSummary['sakit']++;
+            } else {
+                $attendanceSummary['alpa']++;
+            }
+        }
+
+        $attendanceSummary['izin_sakit'] = $attendanceSummary['izin'] + $attendanceSummary['sakit'];
+        $attendanceSummary['total_kehadiran'] = $attendanceSummary['hadir_tepat'] + $attendanceSummary['terlambat'];
+        if ($attendanceSummary['total_records'] > 0) {
+            $attendanceSummary['persentase_kehadiran'] = round(
+                ($attendanceSummary['total_kehadiran'] / $attendanceSummary['total_records']) * 100,
+                1
+            );
+        }
+
+        $attendanceHistoryQuery = (clone $attendanceStatsQuery)
+            ->with('schoolClass');
+
+        if ($filters['search'] !== '') {
+            $term = '%' . $filters['search'] . '%';
+            $attendanceHistoryQuery->where(function ($q) use ($term) {
+                $q->where('notes', 'like', $term)
+                    ->orWhere('attendance_type', 'like', $term)
+                    ->orWhere('status', 'like', $term);
+            });
+        }
+
+        $attendanceHistory = $attendanceHistoryQuery
+            ->orderByDesc('submitted_at')
+            ->orderByDesc('id')
+            ->paginate(10, ['*'], 'a_page')
+            ->appends($request->only(['start_date', 'end_date', 'search']))
+            ->fragment('riwayatPresensi');
+
+        // ------------------------------------------------------------------
+        // B. Statistik & Riwayat Pelanggaran Siswa (Menggunakan aturan EDUKARA)
+        // ------------------------------------------------------------------
+        $violationStatsFilters = [
+            'start_date' => $filters['start_date'],
+            'end_date' => $filters['end_date'],
+        ];
+
+        $violationBaseQuery = StudentViolation::query()
+            ->where('student_violations.student_id', $student->id);
+
+        $pointService->applyFilters($violationBaseQuery, $violationStatsFilters);
+
+        $totalViolationPoints = (int) (clone $violationBaseQuery)->sum('student_violations.points');
+        $totalViolationsCount = (int) (clone $violationBaseQuery)->count();
+
+        $latestViolation = (clone $violationBaseQuery)
+            ->with(['category', 'reporter.teacher'])
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->first();
+
+        $violationHistoryQuery = StudentViolation::query()
+            ->where('student_violations.student_id', $student->id)
+            ->with(['category', 'schoolClass', 'reporter.teacher']);
+
+        $pointService->applyFilters($violationHistoryQuery, $filters);
+
+        $violationHistory = $violationHistoryQuery
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->paginate(10, ['*'], 'v_page')
+            ->appends($request->only(['start_date', 'end_date', 'search']))
+            ->fragment('riwayatPelanggaran');
+
+        $now = Carbon::now('Asia/Jakarta');
+
+        return view('parent.dashboard', [
+            'student' => $student,
+            'currentClass' => $currentClass,
+            'primaryGuardian' => $primaryGuardian,
+            'filters' => $filters,
+            'attendanceSummary' => $attendanceSummary,
+            'attendanceHistory' => $attendanceHistory,
+            'totalViolationPoints' => $totalViolationPoints,
+            'totalViolationsCount' => $totalViolationsCount,
+            'latestViolation' => $latestViolation,
+            'violationHistory' => $violationHistory,
+            'todayFormatted' => $now->locale('id')->translatedFormat('l, d M Y'),
+        ]);
+    }
+
+    /**
+     * Mengklasifikasikan status kehadiran sesuai aturan EDUKARA pada Dashboard Guru & Siswa.
+     */
+    private function resolveAttendanceStatus(AttendanceSubmission $sub): string
+    {
+        $type = (string) ($sub->attendance_type ?? '');
+
+        if ($type === 'sakit') {
+            return 'sakit';
+        }
+        if ($type === 'izin') {
+            return 'izin';
+        }
+        if ($type === 'alpa' || $sub->status === 'rejected') {
+            return 'alpa';
+        }
+        if ($type === 'terlambat' || $sub->is_late === true) {
+            return 'terlambat';
+        }
+
+        return 'hadir';
+    }
+}

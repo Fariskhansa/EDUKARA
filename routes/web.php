@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\ParentAuthController;
+use App\Http\Controllers\ParentDashboardController;
 use App\Http\Controllers\StudentAuthController;
 use App\Http\Controllers\StudentDashboardController;
 use App\Http\Controllers\StudentViolationController;
@@ -97,4 +99,13 @@ Route::middleware(['auth'])->prefix('pelanggaran')->group(function () {
         ->middleware('violation.access:violation.create')
         ->whereNumber('violation')
         ->name('violations.update');
+});
+
+// --- 6. Portal Orang Tua (Login NIS Terisolasi & Dashboard Read-Only) ---
+Route::get('/login-orang-tua', [ParentAuthController::class, 'showLoginForm'])->name('parent.login');
+Route::post('/login-orang-tua', [ParentAuthController::class, 'login'])->name('parent.login.post');
+
+Route::middleware(['parent.auth'])->group(function () {
+    Route::get('/dashboard-orang-tua', [ParentDashboardController::class, 'index'])->name('parent.dashboard');
+    Route::post('/logout-orang-tua', [ParentAuthController::class, 'logout'])->name('parent.logout');
 });

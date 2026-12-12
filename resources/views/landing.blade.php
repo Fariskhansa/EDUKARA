@@ -38,6 +38,9 @@
           <a href="{{ route('student.login') }}" class="btn btn-login-nav">
             <i class="fa-solid fa-user-graduate"></i> Login Siswa
           </a>
+          <a href="{{ route('parent.login') }}" class="btn btn-login-nav" style="background:#f0f9ff;color:#0369a1;border-color:#bae6fd;">
+            <i class="fa-solid fa-users"></i> Login Orang Tua
+          </a>
           <a href="{{ route('teacher.login') }}" class="btn btn-login-nav" style="background:#092540;color:#ffffff;border-color:#092540;">
             <i class="fa-solid fa-chalkboard-user"></i> Login Guru
           </a>
@@ -70,6 +73,9 @@
         @else
           <a href="{{ route('student.login') }}" class="btn btn-primary">
             <i class="fa-solid fa-user-graduate"></i> Login Siswa
+          </a>
+          <a href="{{ route('parent.login') }}" class="btn btn-outline" style="background:rgba(255,255,255,0.92);border-color:#bae6fd;color:#092540;">
+            <i class="fa-solid fa-users"></i> Login Orang Tua
           </a>
           <a href="{{ route('teacher.login') }}" class="btn btn-outline" style="background:rgba(9,37,64,0.85);border-color:#93c5fd;color:#ffffff;">
             <i class="fa-solid fa-chalkboard-user"></i> Login Guru
