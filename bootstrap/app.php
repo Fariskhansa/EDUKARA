@@ -13,12 +13,15 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectTo(
-            guests: fn (Request $request) => $request->is('guru*') || $request->is('dashboard-guru*') ? '/login-guru' : '/login-siswa',
-            users: fn (Request $request) => $request->user()?->teacher ? '/dashboard-guru' : '/dashboard-siswa'
+            guests: fn (Request $request) => $request->is('guru*') || $request->is('dashboard-guru*') || $request->is('pelanggaran*') || $request->is('logout-guru*') ? '/login-guru' : '/login-siswa',
+            users: fn (Request $request) => $request->user()?->teacher
+                ? '/dashboard-guru'
+                : ($request->user()?->hasPermission('violation.view') ? '/pelanggaran/dashboard' : '/dashboard-siswa')
         );
         $middleware->alias([
             'student.auth' => \App\Http\Middleware\EnsureUserIsStudent::class,
             'teacher.auth' => \App\Http\Middleware\EnsureUserIsTeacher::class,
+            'violation.access' => \App\Http\Middleware\EnsureViolationAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

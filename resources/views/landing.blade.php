@@ -24,9 +24,6 @@
       </nav>
 
       <div style="display:flex;align-items:center;gap:10px;">
-        <button type="button" class="btn-theme-toggle js-theme-toggle" onclick="toggleEdukaraTheme()" aria-label="Ganti Tema Light/Dark">
-          <i class="fa-solid fa-moon"></i> <span class="theme-toggle-label">Dark</span>
-        </button>
         @auth
           @if(Auth::user()->teacher)
             <a href="{{ route('teacher.dashboard') }}" class="btn btn-login-nav">

@@ -10,6 +10,7 @@ class ViolationCategory extends Model
     protected $fillable = [
         'code',
         'name',
+        'description',
         'default_points',
         'severity',
         'is_active',

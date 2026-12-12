@@ -2,8 +2,12 @@
 
 use App\Http\Controllers\StudentAuthController;
 use App\Http\Controllers\StudentDashboardController;
+use App\Http\Controllers\StudentViolationController;
 use App\Http\Controllers\TeacherAuthController;
 use App\Http\Controllers\TeacherDashboardController;
+use App\Http\Controllers\ViolationCategoryController;
+use App\Http\Controllers\ViolationDashboardController;
+use App\Http\Controllers\ViolationReportController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -40,5 +44,57 @@ Route::middleware(['auth', 'teacher.auth'])->group(function () {
     Route::get('/dashboard-guru', [TeacherDashboardController::class, 'index'])->name('teacher.dashboard');
     Route::post('/guru/pemeriksaan-kelas', [TeacherDashboardController::class, 'storeClassInspection'])->name('teacher.attendance.inspect');
     Route::get('/guru/pemeriksaan-kelas/export', [TeacherDashboardController::class, 'exportClassInspection'])->name('teacher.attendance.export');
-    Route::post('/logout-guru', [TeacherAuthController::class, 'logout'])->name('teacher.logout');
+});
+
+Route::post('/logout-guru', [TeacherAuthController::class, 'logout'])
+    ->middleware('auth')
+    ->name('teacher.logout');
+
+// --- 5. Modul Pelanggaran Siswa (EDUKARA) ---
+Route::middleware(['auth'])->prefix('pelanggaran')->group(function () {
+    // Halaman 3 — Dashboard Pelanggaran Siswa (FR-18)
+    Route::get('/dashboard', [ViolationDashboardController::class, 'index'])
+        ->middleware('violation.access:violation.view')
+        ->name('violations.dashboard');
+
+    // Halaman 2 — Laporan Pelanggaran Siswa (FR-16) & Ekspor Excel (FR-17)
+    Route::get('/laporan', [ViolationReportController::class, 'index'])
+        ->middleware('violation.access:report.view')
+        ->name('violations.report');
+    Route::get('/laporan/export', [ViolationReportController::class, 'export'])
+        ->middleware('violation.access:report.export')
+        ->name('violations.report.export');
+
+    // Manajemen Jenis Pelanggaran (Khusus Wakasek & Admin)
+    Route::get('/jenis', [ViolationCategoryController::class, 'index'])
+        ->middleware('violation.access:violation.manage_categories')
+        ->name('violation-categories.index');
+    Route::post('/jenis', [ViolationCategoryController::class, 'store'])
+        ->middleware('violation.access:violation.manage_categories')
+        ->name('violation-categories.store');
+    Route::put('/jenis/{category}', [ViolationCategoryController::class, 'update'])
+        ->middleware('violation.access:violation.manage_categories')
+        ->name('violation-categories.update');
+    Route::patch('/jenis/{category}/toggle', [ViolationCategoryController::class, 'toggleActive'])
+        ->middleware('violation.access:violation.manage_categories')
+        ->name('violation-categories.toggle');
+    Route::delete('/jenis/{category}', [ViolationCategoryController::class, 'destroy'])
+        ->middleware('violation.access:violation.manage_categories')
+        ->name('violation-categories.destroy');
+
+    // Halaman 1 — Data & Pencatatan Pelanggaran Siswa
+    Route::get('/', [StudentViolationController::class, 'index'])
+        ->middleware('violation.access:violation.view')
+        ->name('violations.index');
+    Route::post('/', [StudentViolationController::class, 'store'])
+        ->middleware('violation.access:violation.create')
+        ->name('violations.store');
+    Route::get('/{violation}', [StudentViolationController::class, 'show'])
+        ->middleware('violation.access:violation.view')
+        ->whereNumber('violation')
+        ->name('violations.show');
+    Route::put('/{violation}', [StudentViolationController::class, 'update'])
+        ->middleware('violation.access:violation.create')
+        ->whereNumber('violation')
+        ->name('violations.update');
 });

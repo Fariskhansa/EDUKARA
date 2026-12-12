@@ -5,6 +5,7 @@
 
 @push('styles')
   <link rel="stylesheet" href="{{ asset('css/dashboard-siswa.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/pelanggaran.css') }}?v={{ filemtime(public_path('css/pelanggaran.css')) }}">
   <style>
     .teacher-grid-layout {
       display: flex;
@@ -272,11 +273,16 @@
         </a>
       </div>
 
-      <!-- Theme Toggle, Profil Guru & Logout -->
+      <!-- Profil Guru & Logout -->
       <div class="header-user-menu">
-        <button type="button" class="btn-theme-toggle js-theme-toggle" onclick="toggleEdukaraTheme()" aria-label="Ganti Tema Light/Dark">
-          <i class="fa-solid fa-moon"></i> <span class="theme-toggle-label">Dark</span>
-        </button>
+        @if($canViewViolation)
+          <a href="#modulPelanggaranSiswa"
+             style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;background:#eff6ff;color:#1e73be;border:1px solid #bfdbfe;font-size:0.8125rem;font-weight:700;text-decoration:none;"
+             title="Buka Modul Pelanggaran Siswa">
+            <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
+            <span>Pelanggaran Siswa</span>
+          </a>
+        @endif
 
         <div class="user-pill">
           <div class="user-avatar" aria-hidden="true">
@@ -335,9 +341,24 @@
             </span>
           </div>
           <h1 class="greeting-title">Selamat Bertugas, {{ $teacher->full_name }}! 👋</h1>
-          <p class="greeting-subtitle">Lakukan pemeriksaan kehadiran wali kelas lintas kelas serta unduh rekapitulasi bulanan dalam format Excel.</p>
+          <p class="greeting-subtitle">Lakukan pemeriksaan kehadiran wali kelas, catat pelanggaran siswa, dan unduh rekapitulasi dalam format Excel.</p>
         </div>
       </div>
+
+      <!-- NAVIGASI CEPAT MODUL DASHBOARD GURU -->
+      <nav aria-label="Navigasi Modul Dashboard Guru" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;">
+        <a href="#modulPemeriksaanWaliKelas" class="v-btn v-btn-outline">
+          <i class="fa-solid fa-clipboard-check" aria-hidden="true"></i>
+          <span>Pemeriksaan Wali Kelas</span>
+        </a>
+        @if($canViewViolation)
+          <a href="#modulPelanggaranSiswa" class="v-btn v-btn-danger-outline">
+            <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
+            <span>Pelanggaran Siswa</span>
+            <span class="v-badge v-badge--berat" style="padding:2px 8px;">{{ $violationSummary['total_violations'] }}</span>
+          </a>
+        @endif
+      </nav>
 
       <div class="teacher-grid-layout">
 
@@ -625,6 +646,10 @@
           @endif
 
         </section>
+
+        @if($canViewViolation)
+          @include('teacher.partials.violation-module')
+        @endif
 
       </div>
 

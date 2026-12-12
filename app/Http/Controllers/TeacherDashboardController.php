@@ -9,6 +9,9 @@ use App\Models\AttendanceValidation;
 use App\Models\ClassQrCode;
 use App\Models\SchoolClass;
 use App\Models\Student;
+use App\Models\StudentViolation;
+use App\Models\ViolationCategory;
+use App\Services\ViolationPointService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -23,7 +26,7 @@ class TeacherDashboardController extends Controller
      * Menampilkan Dashboard Guru:
      * Pemeriksaan Wali Kelas (Dibagi per kartu kelas -> Buka kelas & pilih tanggal -> Periksa & Koreksi -> Simpan Pemeriksaan / Export Excel)
      */
-    public function index(Request $request): View
+    public function index(Request $request, ViolationPointService $pointService): View
     {
         $user = Auth::user();
         $teacher = $user->teacher;
@@ -130,6 +133,120 @@ class TeacherDashboardController extends Controller
             $availableMonths[$selectedMonth] = Carbon::parse($selectedDate, 'Asia/Jakarta')->locale('id')->translatedFormat('F Y');
         }
 
+        // --- Data Modul Pelanggaran Siswa terintegrasi langsung di Dashboard Guru ---
+        $canViewViolation = $user->hasPermission('violation.view');
+        $canCreateViolation = $user->hasPermission('violation.create');
+        $canManageCategories = $user->hasPermission('violation.manage_categories');
+        $canExportViolation = $user->hasPermission('report.export');
+
+        $vTab = (string) $request->input('v_tab', 'data');
+        if (!in_array($vTab, ['data', 'laporan', 'analitik', 'jenis'], true)) {
+            $vTab = 'data';
+        }
+        if ($vTab === 'jenis' && !$canManageCategories) {
+            $vTab = 'data';
+        }
+
+        $vStartDate = $request->filled('v_start_date') ? (string) $request->input('v_start_date') : null;
+        $vEndDate = $request->filled('v_end_date') ? (string) $request->input('v_end_date') : null;
+        $vClassId = $request->filled('v_class_id') ? (int) $request->input('v_class_id') : null;
+        $vSearch = trim((string) $request->input('v_search', ''));
+
+        if ($vStartDate && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $vStartDate)) {
+            $vStartDate = null;
+        }
+        if ($vEndDate && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $vEndDate)) {
+            $vEndDate = null;
+        }
+        if ($vStartDate && $vEndDate && $vEndDate < $vStartDate) {
+            $vEndDate = $vStartDate;
+        }
+
+        $vBaseFilters = [
+            'start_date' => $vStartDate,
+            'end_date' => $vEndDate,
+            'class_id' => $vClassId,
+        ];
+        $vDataFilters = array_merge($vBaseFilters, ['search' => $vSearch]);
+
+        $violations = collect();
+        $violationReportRows = collect();
+        $violationSummary = [
+            'total_violations' => 0,
+            'total_points' => 0,
+            'students_with_violations' => 0,
+            'distinct_categories_recorded' => 0,
+        ];
+        $violationStudentRecap = collect();
+        $violationCharts = [
+            'periodTrend' => ['granularity' => 'Bulanan', 'labels' => [], 'counts' => [], 'points' => []],
+            'topCategories' => ['labels' => [], 'codes' => [], 'counts' => [], 'points' => []],
+            'pointsByClass' => ['labels' => [], 'points' => [], 'counts' => []],
+            'studentsByPointBracket' => ['labels' => [], 'counts' => []],
+        ];
+        $studentPointsMap = [];
+        $activeViolationCategories = collect();
+        $allViolationCategories = collect();
+        $violationStudentOptions = collect();
+
+        if ($canViewViolation) {
+            $violationsQuery = StudentViolation::query()
+                ->with(['student', 'schoolClass', 'category', 'reporter.teacher']);
+            $pointService->applyFilters($violationsQuery, $vDataFilters);
+            $violations = $violationsQuery
+                ->orderByDesc('occurred_at')
+                ->orderByDesc('id')
+                ->paginate(10, ['*'], 'v_page')
+                ->withQueryString()
+                ->fragment('modulPelanggaranSiswa');
+
+            $reportQuery = StudentViolation::query()
+                ->with(['student', 'schoolClass', 'category', 'reporter.teacher']);
+            $pointService->applyFilters($reportQuery, $vBaseFilters);
+            $violationReportRows = $reportQuery
+                ->orderByDesc('occurred_at')
+                ->orderByDesc('id')
+                ->limit(100)
+                ->get();
+
+            $violationSummary = $pointService->getSummaryMetrics($vBaseFilters);
+            $violationStudentRecap = $pointService->getStudentAccumulationRecap($vBaseFilters);
+            $violationCharts = $pointService->getDashboardChartData($vBaseFilters);
+            $studentPointsMap = $pointService->getAllStudentPointsMap();
+
+            $activeViolationCategories = ViolationCategory::query()
+                ->where('is_active', true)
+                ->orderBy('default_points')
+                ->orderBy('name')
+                ->get();
+
+            $allViolationCategories = ViolationCategory::query()
+                ->withCount([
+                    'violations as recorded_violations_count' => fn ($q) => $q->where('status', 'recorded'),
+                    'violations as total_usage_count',
+                ])
+                ->orderBy('default_points')
+                ->orderBy('name')
+                ->get();
+
+            $violationStudentOptions = collect($classSummaries)
+                ->flatMap(function ($item) use ($studentPointsMap) {
+                    $cls = $item['class'];
+                    return $item['students']->map(function ($st) use ($cls, $studentPointsMap) {
+                        return [
+                            'id' => (int) $st->id,
+                            'nis' => (string) $st->nis,
+                            'full_name' => (string) $st->full_name,
+                            'class_id' => (int) $cls->id,
+                            'class_name' => (string) $cls->name,
+                            'total_points' => (int) ($studentPointsMap[$st->id]['total_points'] ?? 0),
+                        ];
+                    });
+                })
+                ->sortBy('full_name')
+                ->values();
+        }
+
         return view('teacher.dashboard', [
             'teacher' => $teacher,
             'user' => $user,
@@ -142,6 +259,22 @@ class TeacherDashboardController extends Controller
             'selectedMonth' => $selectedMonth,
             'availableMonths' => $availableMonths,
             'todayDate' => $now->toDateString(),
+            // Data Pelanggaran Terintegrasi
+            'canViewViolation' => $canViewViolation,
+            'canCreateViolation' => $canCreateViolation,
+            'canManageCategories' => $canManageCategories,
+            'canExportViolation' => $canExportViolation,
+            'vTab' => $vTab,
+            'vFilters' => $vDataFilters,
+            'violations' => $violations,
+            'violationReportRows' => $violationReportRows,
+            'violationSummary' => $violationSummary,
+            'violationStudentRecap' => $violationStudentRecap,
+            'violationCharts' => $violationCharts,
+            'studentPointsMap' => $studentPointsMap,
+            'activeViolationCategories' => $activeViolationCategories,
+            'allViolationCategories' => $allViolationCategories,
+            'violationStudentOptions' => $violationStudentOptions,
         ]);
     }
 

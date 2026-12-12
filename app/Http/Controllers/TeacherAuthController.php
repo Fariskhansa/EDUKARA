@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\Teacher;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,6 +21,10 @@ class TeacherAuthController extends Controller
     {
         if (Auth::check() && Auth::user()->teacher) {
             return redirect()->route('teacher.dashboard');
+        }
+
+        if (Auth::check() && Auth::user()->hasPermission('violation.view')) {
+            return redirect()->route('violations.dashboard');
         }
 
         return view('auth.login-guru');
@@ -53,6 +58,40 @@ class TeacherAuthController extends Controller
         $password = (string) $request->input('password');
 
         $teacher = Teacher::with('user')->where('nip', $nip)->first();
+
+        if (!$teacher) {
+            $staffUser = User::where('username', $nip)
+                ->whereDoesntHave('teacher')
+                ->whereDoesntHave('student')
+                ->first();
+
+            if ($staffUser && Hash::check($password, (string) $staffUser->password) && $staffUser->hasPermission('violation.view')) {
+                if (!$staffUser->is_active) {
+                    RateLimiter::hit($throttleKey, 60);
+
+                    return back()
+                        ->withInput($request->only('nip'))
+                        ->withErrors([
+                            'nip' => 'Status akun staf tidak aktif. Silakan hubungi Administrator SMAN Situraja.',
+                        ]);
+                }
+
+                RateLimiter::clear($throttleKey);
+                $staffUser->update(['last_login_at' => now()]);
+
+                if (class_exists(ActivityLog::class)) {
+                    ActivityLog::record('auth.staff_login.success', $staffUser->id, $staffUser, [
+                        'ip' => $request->ip(),
+                    ]);
+                }
+
+                Auth::login($staffUser);
+                $request->session()->regenerate();
+
+                return redirect()->route('violations.dashboard')
+                    ->with('status', 'Selamat datang, ' . $staffUser->name . '!');
+            }
+        }
 
         if (!$teacher || !$teacher->user || !Hash::check($password, (string) $teacher->user->password)) {
             RateLimiter::hit($throttleKey, 60);

@@ -27,12 +27,8 @@
         </a>
       </div>
 
-      <!-- Theme Toggle, User Profile & Logout -->
+      <!-- User Profile & Logout -->
       <div class="header-user-menu">
-        <button type="button" class="btn-theme-toggle js-theme-toggle" onclick="toggleEdukaraTheme()" aria-label="Ganti Tema Light/Dark">
-          <i class="fa-solid fa-moon"></i> <span class="theme-toggle-label">Dark</span>
-        </button>
-
         <div class="user-pill">
           <div class="user-avatar" aria-hidden="true">
             {{ strtoupper(substr($student->full_name, 0, 1)) }}
