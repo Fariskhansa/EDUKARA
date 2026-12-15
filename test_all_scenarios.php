@@ -539,7 +539,7 @@ runScenario('15. Validasi Login Guru Menolak Password Salah & Guru Non-Aktif', f
     $reqInactive = Illuminate\Http\Request::create('/login-guru', 'POST', [
         '_token' => $token,
         'nip' => '999000000000000010',
-        'password' => 'Dummy#2026',
+        'password' => 'situraja123',
     ]);
     $reqInactive->setLaravelSession($session);
     $resInactive = $kernel->handle($reqInactive);
@@ -562,7 +562,7 @@ runScenario('16. Login Guru Berhasil (NIP & Password) & Akses Dashboard Guru Sem
     $req = Illuminate\Http\Request::create('/login-guru', 'POST', [
         '_token' => $token,
         'nip' => '999000000000000003',
-        'password' => 'Dummy#2026',
+        'password' => 'situraja123',
     ]);
     $req->setLaravelSession($session);
     $res = $kernel->handle($req);

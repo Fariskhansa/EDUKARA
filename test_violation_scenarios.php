@@ -486,10 +486,10 @@ runViolationTest('13. RBAC menolak pengguna tanpa izin & melindungi jenis pelang
     Auth::logout();
     $loginRes = dispatchHtml($kernel, $app, 'POST', '/login-guru', [
         'nip' => 'admin',
-        'password' => 'Dummy#2026',
+        'password' => 'admin123',
     ]);
-    if ($loginRes->getStatusCode() !== 302 || !str_contains((string) $loginRes->headers->get('Location'), 'pelanggaran/dashboard')) {
-        throw new Exception("Login admin via /login-guru gagal redirect ke dashboard pelanggaran.");
+    if ($loginRes->getStatusCode() !== 302 || !str_contains((string) $loginRes->headers->get('Location'), '/admin')) {
+        throw new Exception("Login admin via /login-guru gagal redirect ke dashboard admin.");
     }
     Auth::login($admin);
     if (dispatchHtml($kernel, $app, 'GET', '/pelanggaran/jenis')->getStatusCode() !== 200) {

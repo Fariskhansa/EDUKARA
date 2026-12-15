@@ -25,7 +25,11 @@
 
       <div style="display:flex;align-items:center;gap:10px;">
         @auth
-          @if(Auth::user()->teacher)
+          @if(Auth::user()->hasRole('admin_sistem'))
+            <a href="{{ route('admin.dashboard') }}" class="btn btn-login-nav">
+              <i class="fa-solid fa-shield-halved"></i> Dashboard Admin
+            </a>
+          @elseif(Auth::user()->teacher)
             <a href="{{ route('teacher.dashboard') }}" class="btn btn-login-nav">
               <i class="fa-solid fa-chalkboard-user"></i> Dashboard Guru
             </a>
@@ -65,7 +69,9 @@
       <p class="hero-desc">Sistem Informasi Kesiswaan SMA Negeri Situraja. Kelola data absensi digital, catatan kedisiplinan, laporan, dan pemantauan siswa dalam satu platform terpadu.</p>
       <div class="hero-actions">
         @auth
-          @if(Auth::user()->teacher)
+          @if(Auth::user()->hasRole('admin_sistem'))
+            <a href="{{ route('admin.dashboard') }}" class="btn btn-primary">Buka Dashboard Admin</a>
+          @elseif(Auth::user()->teacher)
             <a href="{{ route('teacher.dashboard') }}" class="btn btn-primary">Buka Dashboard Guru</a>
           @else
             <a href="{{ route('student.dashboard') }}" class="btn btn-primary">Buka Dashboard Siswa</a>

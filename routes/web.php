@@ -1,5 +1,14 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminAssignmentController;
+use App\Http\Controllers\Admin\AdminClassController;
+use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminGuardianController;
+use App\Http\Controllers\Admin\AdminRoleController;
+use App\Http\Controllers\Admin\AdminSettingController;
+use App\Http\Controllers\Admin\AdminStudentController;
+use App\Http\Controllers\Admin\AdminTeacherController;
+use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\ParentAuthController;
 use App\Http\Controllers\ParentDashboardController;
 use App\Http\Controllers\StudentAuthController;
@@ -108,4 +117,73 @@ Route::post('/login-orang-tua', [ParentAuthController::class, 'login'])->name('p
 Route::middleware(['parent.auth'])->group(function () {
     Route::get('/dashboard-orang-tua', [ParentDashboardController::class, 'index'])->name('parent.dashboard');
     Route::post('/logout-orang-tua', [ParentAuthController::class, 'logout'])->name('parent.logout');
+});
+
+// --- 7. Area Terproteksi Administrator Sistem EDUKARA ---
+Route::middleware(['auth', 'admin.auth'])->prefix('admin')->name('admin.')->group(function () {
+    // A. Dashboard Administrasi Sistem
+    Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
+
+    // B. Manajemen Pengguna
+    Route::middleware('admin.auth:user.manage')->group(function () {
+        Route::get('/pengguna', [AdminUserController::class, 'index'])->name('users.index');
+        Route::post('/pengguna', [AdminUserController::class, 'store'])->name('users.store');
+        Route::put('/pengguna/{user}', [AdminUserController::class, 'update'])->name('users.update');
+        Route::patch('/pengguna/{user}/toggle', [AdminUserController::class, 'toggleStatus'])->name('users.toggle');
+        Route::post('/pengguna/{user}/reset-kredensial', [AdminUserController::class, 'resetCredentials'])->name('users.reset');
+        Route::delete('/pengguna/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
+    });
+
+    // C. Manajemen Data Siswa
+    Route::middleware('admin.auth:master.students')->group(function () {
+        Route::get('/siswa', [AdminStudentController::class, 'index'])->name('students.index');
+        Route::post('/siswa', [AdminStudentController::class, 'store'])->name('students.store');
+        Route::put('/siswa/{student}', [AdminStudentController::class, 'update'])->name('students.update');
+        Route::post('/siswa/{student}/kelas', [AdminStudentController::class, 'assignClass'])->name('students.assign-class');
+    });
+
+    // D. Manajemen Data Guru
+    Route::middleware('admin.auth:master.teachers')->group(function () {
+        Route::get('/guru', [AdminTeacherController::class, 'index'])->name('teachers.index');
+        Route::post('/guru', [AdminTeacherController::class, 'store'])->name('teachers.store');
+        Route::put('/guru/{teacher}', [AdminTeacherController::class, 'update'])->name('teachers.update');
+    });
+
+    // E. Manajemen Data Orang Tua & Relasi Siswa
+    Route::middleware('admin.auth:master.guardians')->group(function () {
+        Route::get('/orang-tua', [AdminGuardianController::class, 'index'])->name('guardians.index');
+        Route::post('/orang-tua', [AdminGuardianController::class, 'store'])->name('guardians.store');
+        Route::put('/orang-tua/{guardian}', [AdminGuardianController::class, 'update'])->name('guardians.update');
+        Route::post('/orang-tua/{guardian}/hubungkan', [AdminGuardianController::class, 'attachStudent'])->name('guardians.attach');
+        Route::delete('/orang-tua/{guardian}/putuskan/{student}', [AdminGuardianController::class, 'detachStudent'])->name('guardians.detach');
+    });
+
+    // F. Manajemen Data Kelas & Tahun Ajaran
+    Route::middleware('admin.auth:master.academic')->group(function () {
+        Route::get('/kelas', [AdminClassController::class, 'index'])->name('classes.index');
+        Route::post('/kelas', [AdminClassController::class, 'store'])->name('classes.store');
+        Route::put('/kelas/{schoolClass}', [AdminClassController::class, 'update'])->name('classes.update');
+        Route::delete('/kelas/{schoolClass}', [AdminClassController::class, 'destroy'])->name('classes.destroy');
+        Route::post('/tahun-ajaran', [AdminClassController::class, 'storeAcademicYear'])->name('academic-years.store');
+        Route::patch('/tahun-ajaran/{academicYear}/aktifkan', [AdminClassController::class, 'activateAcademicYear'])->name('academic-years.activate');
+
+        // G. Manajemen Penugasan (Wali Kelas & Guru Piket)
+        Route::get('/penugasan', [AdminAssignmentController::class, 'index'])->name('assignments.index');
+        Route::post('/penugasan/wali-kelas', [AdminAssignmentController::class, 'assignHomeroom'])->name('assignments.homeroom');
+        Route::post('/penugasan/guru-piket', [AdminAssignmentController::class, 'addDutyTeacher'])->name('assignments.duty.store');
+        Route::delete('/penugasan/guru-piket/{teacher}', [AdminAssignmentController::class, 'removeDutyTeacher'])->name('assignments.duty.destroy');
+    });
+
+    // I. Role dan Hak Akses (RBAC)
+    Route::middleware('admin.auth:role.manage')->group(function () {
+        Route::get('/role-akses', [AdminRoleController::class, 'index'])->name('roles.index');
+        Route::put('/role-akses/{role}/izin', [AdminRoleController::class, 'updatePermissions'])->name('roles.permissions.update');
+    });
+
+    // J. Pengaturan Sistem
+    Route::middleware('admin.auth:settings.manage')->group(function () {
+        Route::get('/pengaturan', [AdminSettingController::class, 'index'])->name('settings.index');
+        Route::put('/pengaturan/sekolah', [AdminSettingController::class, 'updateSchool'])->name('settings.school.update');
+        Route::put('/pengaturan/profil', [AdminSettingController::class, 'updateProfile'])->name('settings.profile.update');
+    });
 });

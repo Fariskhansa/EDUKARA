@@ -19,6 +19,10 @@ class TeacherAuthController extends Controller
      */
     public function showLoginForm(): View|RedirectResponse
     {
+        if (Auth::check() && Auth::user()->hasRole('admin_sistem')) {
+            return redirect()->route('admin.dashboard');
+        }
+
         if (Auth::check() && Auth::user()->teacher) {
             return redirect()->route('teacher.dashboard');
         }
@@ -88,7 +92,9 @@ class TeacherAuthController extends Controller
                 Auth::login($staffUser);
                 $request->session()->regenerate();
 
-                return redirect()->route('violations.dashboard')
+                $targetRoute = $staffUser->hasRole('admin_sistem') ? 'admin.dashboard' : 'violations.dashboard';
+
+                return redirect()->route($targetRoute)
                     ->with('status', 'Selamat datang, ' . $staffUser->name . '!');
             }
         }

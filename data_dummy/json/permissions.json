@@ -132,12 +132,6 @@
     "display_name": "Kelola role & permission"
   },
   {
-    "id": 23,
-    "name": "qr.manage",
-    "module": "qr",
-    "display_name": "Kelola QR kelas"
-  },
-  {
     "id": 24,
     "name": "session.manage",
     "module": "absensi",

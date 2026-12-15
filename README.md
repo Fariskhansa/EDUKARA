@@ -157,12 +157,12 @@ Masuk menggunakan **NIP** (atau `admin` untuk Admin Sistem) dan **Password**:
 
 | NIP / Username | Nama Lengkap | Peran & Hak Akses | Password | Status |
 | :--- | :--- | :--- | :--- | :---: |
-| `999000000000000003` | Asep Saepul Rohman, S.Pd. | Guru & Wali Kelas X-1 (Pemeriksaan Kelas, Catat/Edit Pelanggaran, Laporan & Ekspor) | `Dummy#2026` | Aktif |
-| `999000000000000004` | Nenden Nurhayati, S.Pd. | Guru & Wali Kelas X-2 | `Dummy#2026` | Aktif |
-| `999000000000000002` | Drs. Dadang Supriatna, M.Pd. | Wakasek (Akses Penuh Guru + **Manajemen Jenis Pelanggaran**) | `Dummy#2026` | Aktif |
-| `999000000000000001` | Dra. Hj. Euis Kurniasih, M.Pd. | Kepala Sekolah (Pemeriksaan Kelas + **Read-Only** Laporan, Ekspor & Dashboard Pelanggaran) | `Dummy#2026` | Aktif |
-| `admin` | Admin Sistem (Dummy) | Administrator Sistem (Akses Penuh Modul & Jenis Pelanggaran) | `Dummy#2026` | Aktif |
-| `999000000000000010` | Rina Marlina, S.Pd., Gr. | Guru Non-Aktif *(ditolak saat login)* | `Dummy#2026` | Non-Aktif |
+| `999000000000000003` | Asep Saepul Rohman, S.Pd. | Guru & Wali Kelas X-1 (Pemeriksaan Kelas, Catat/Edit Pelanggaran, Laporan & Ekspor) | `situraja123` | Aktif |
+| `999000000000000004` | Nenden Nurhayati, S.Pd. | Guru & Wali Kelas X-2 | `situraja123` | Aktif |
+| `999000000000000002` | Drs. Dadang Supriatna, M.Pd. | Wakasek (Akses Penuh Guru + **Manajemen Jenis Pelanggaran**) | `situraja123` | Aktif |
+| `999000000000000001` | Dra. Hj. Euis Kurniasih, M.Pd. | Kepala Sekolah (Pemeriksaan Kelas + **Read-Only** Laporan, Ekspor & Dashboard Pelanggaran) | `situraja123` | Aktif |
+| `admin` | Admin Sistem (Dummy) | Administrator Sistem (Akses Penuh Modul & Jenis Pelanggaran) | `admin123` | Aktif |
+| `999000000000000010` | Rina Marlina, S.Pd., Gr. | Guru Non-Aktif *(ditolak saat login)* | `situraja123` | Non-Aktif |
 
 ---
 
