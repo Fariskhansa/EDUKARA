@@ -24,10 +24,8 @@ class StudentDashboardController extends Controller
     public const DEFAULT_LAT = -6.8640;
     public const DEFAULT_LNG = 108.0325;
     public const DEFAULT_RADIUS_M = 150.0;
-    // SEMENTARA UNTUK TEST USER (ORIGINAL: '06:30:00')
-    public const LATE_CUTOFF_TIME = '23:00:00';
-    // SEMENTARA UNTUK TEST LOKASI SEKITAR USER (ORIGINAL: false)
-    public const TEST_MODE_NEARBY_LOCATION = true;
+    public const LATE_CUTOFF_TIME = '06:30:00';
+    public const TEST_MODE_NEARBY_LOCATION = false;
 
     /**
      * Menampilkan Action-First Dashboard Siswa.

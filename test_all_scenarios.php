@@ -385,7 +385,7 @@ runScenario('12. Absensi Di Area SMAN Situraja Lewat Batas Waktu Tercatat Terlam
     \Illuminate\Support\Facades\Auth::login($user);
     $student = $user->student;
 
-    \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 11, 28, 23, 5, 0, 'Asia/Jakarta'));
+    \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 11, 28, 6, 35, 0, 'Asia/Jakarta'));
     \App\Models\AttendanceSubmission::where('student_id', $student->id)
         ->whereDate('submitted_at', '2026-11-28')
         ->delete();
