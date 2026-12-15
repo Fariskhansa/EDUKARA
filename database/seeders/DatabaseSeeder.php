@@ -200,8 +200,85 @@ class DatabaseSeeder extends Seeder
             DB::statement('SET FOREIGN_KEY_CHECKS=1;');
         }
 
+        // Sinkronisasi RBAC akhir agar `php artisan migrate --seed` di server produksi langsung siap pakai
+        $this->syncPostSeedRbac();
+
         $this->command->info(
             "Seeding data dummy selesai dengan sukses!"
         );
+    }
+
+    private function syncPostSeedRbac(): void
+    {
+        $now = now();
+
+        // Hapus role/modul lama yang tidak digunakan (PJ Kelas & QR)
+        $legacyRoleIds = DB::table('roles')->where('name', 'pengurus_kelas')->pluck('id');
+        if ($legacyRoleIds->isNotEmpty()) {
+            DB::table('role_user')->whereIn('role_id', $legacyRoleIds)->delete();
+            DB::table('permission_role')->whereIn('role_id', $legacyRoleIds)->delete();
+            DB::table('roles')->whereIn('id', $legacyRoleIds)->delete();
+        }
+
+        $legacyPermIds = DB::table('permissions')->where('module', 'qr')->orWhere('name', 'qr.manage')->pluck('id');
+        if ($legacyPermIds->isNotEmpty()) {
+            DB::table('permission_role')->whereIn('permission_id', $legacyPermIds)->delete();
+            DB::table('permissions')->whereIn('id', $legacyPermIds)->delete();
+        }
+
+        // Pastikan role wakasek_kesiswaan tersedia
+        if (!DB::table('roles')->where('name', 'wakasek_kesiswaan')->exists()) {
+            DB::table('roles')->insert([
+                'name' => 'wakasek_kesiswaan',
+                'display_name' => 'Wakasek Kesiswaan',
+                'is_system' => true,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        // Pastikan permission modul pelanggaran tersedia
+        foreach ([
+            ['name' => 'violation.view', 'module' => 'pelanggaran', 'display_name' => 'Melihat Data & Dashboard Pelanggaran'],
+            ['name' => 'violation.manage_categories', 'module' => 'pelanggaran', 'display_name' => 'Mengelola Jenis Pelanggaran'],
+        ] as $perm) {
+            if (!DB::table('permissions')->where('name', $perm['name'])->exists()) {
+                DB::table('permissions')->insert([
+                    'name' => $perm['name'],
+                    'module' => $perm['module'],
+                    'display_name' => $perm['display_name'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+        }
+
+        $roleIds = DB::table('roles')->pluck('id', 'name');
+        $permIds = DB::table('permissions')->pluck('id', 'name');
+
+        $matrix = [
+            'guru' => ['violation.view', 'violation.create', 'report.view', 'report.export'],
+            'wakasek_kurikulum' => ['violation.view', 'violation.create', 'violation.manage_categories', 'report.view', 'report.export', 'dashboard.school'],
+            'wakasek_kesiswaan' => ['violation.view', 'violation.create', 'violation.manage_categories', 'report.view', 'report.export', 'dashboard.school'],
+            'admin_sistem' => ['violation.view', 'violation.create', 'violation.manage_categories', 'report.view', 'report.export', 'dashboard.school', 'user.manage', 'role.manage', 'master.academic', 'master.students', 'master.teachers', 'master.guardians', 'guardian.verify', 'settings.manage', 'audit.view'],
+            'kepala_sekolah' => ['violation.view', 'report.view', 'report.export', 'dashboard.school'],
+        ];
+
+        foreach ($matrix as $roleName => $permNames) {
+            $roleId = $roleIds[$roleName] ?? null;
+            if (!$roleId) {
+                continue;
+            }
+            foreach ($permNames as $permName) {
+                $permId = $permIds[$permName] ?? null;
+                if (!$permId) {
+                    continue;
+                }
+                DB::table('permission_role')->insertOrIgnore([
+                    'permission_id' => $permId,
+                    'role_id' => $roleId,
+                ]);
+            }
+        }
     }
 }

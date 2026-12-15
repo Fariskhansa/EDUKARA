@@ -28,9 +28,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 // --- 1. Halaman Publik (Landing Page) ---
-Route::get('/', function () {
-    return view('landing');
-})->name('home');
+Route::view('/', 'landing')->name('home');
 
 // --- 2. Autentikasi Siswa (Khusus NIS) & Guru (NIP + Password) ---
 Route::middleware('guest')->group(function () {
