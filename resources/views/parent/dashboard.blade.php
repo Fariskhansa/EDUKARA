@@ -175,17 +175,31 @@
         </div>
       </div>
 
-      <!-- Filter Periode & Pencarian -->
-      <section class="v-card" aria-label="Filter Periode Pemantauan">
-        <form action="{{ route('parent.dashboard') }}" method="GET" class="v-filter-grid v-filter-grid--3">
+      <!-- Filter Status Presensi, Jenis Pelanggaran & Periode -->
+      <section class="v-card" aria-label="Filter Pemantauan">
+        <form action="{{ route('parent.dashboard') }}" method="GET" class="v-filter-grid">
           <div class="v-field">
-            <label for="parentSearchInput" class="v-label">Cari Keterangan / Jenis</label>
-            <input type="search"
-                   id="parentSearchInput"
-                   name="search"
-                   class="v-input"
-                   value="{{ $filters['search'] }}"
-                   placeholder="Cari status, keterangan, atau jenis pelanggaran...">
+            <label for="parentAttendanceStatus" class="v-label">Status Presensi</label>
+            <select id="parentAttendanceStatus" name="attendance_status" class="v-select">
+              <option value="">Semua Status Presensi</option>
+              <option value="hadir" @selected($filters['attendance_status'] === 'hadir')>Hadir (Tepat Waktu)</option>
+              <option value="terlambat" @selected($filters['attendance_status'] === 'terlambat')>Terlambat</option>
+              <option value="izin" @selected($filters['attendance_status'] === 'izin')>Izin</option>
+              <option value="sakit" @selected($filters['attendance_status'] === 'sakit')>Sakit</option>
+              <option value="alpa" @selected($filters['attendance_status'] === 'alpa')>Alpa / Ditolak</option>
+            </select>
+          </div>
+
+          <div class="v-field">
+            <label for="parentViolationCategory" class="v-label">Jenis Pelanggaran</label>
+            <select id="parentViolationCategory" name="violation_category_id" class="v-select">
+              <option value="">Semua Jenis Pelanggaran</option>
+              @foreach($violationCategories as $vCat)
+                <option value="{{ $vCat->id }}" @selected((int) $filters['violation_category_id'] === (int) $vCat->id)>
+                  {{ $vCat->name }} ({{ $vCat->default_points }} Poin)
+                </option>
+              @endforeach
+            </select>
           </div>
 
           <div class="v-field">
@@ -211,7 +225,7 @@
               <i class="fa-solid fa-filter" aria-hidden="true"></i>
               <span>Terapkan Filter</span>
             </button>
-            @if($filters['search'] || $filters['start_date'] || $filters['end_date'])
+            @if($filters['attendance_status'] || $filters['violation_category_id'] || $filters['start_date'] || $filters['end_date'])
               <a href="{{ route('parent.dashboard') }}" class="v-btn v-btn-outline" title="Reset Filter">
                 <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
               </a>

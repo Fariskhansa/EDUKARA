@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AttendanceSubmission;
 use App\Models\Student;
 use App\Models\StudentViolation;
+use App\Models\ViolationCategory;
 use App\Services\ViolationPointService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -23,7 +24,8 @@ class ParentDashboardController extends Controller
         $validated = $request->validate([
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
-            'search' => ['nullable', 'string', 'max:100'],
+            'attendance_status' => ['nullable', 'in:hadir,terlambat,izin,sakit,alpa'],
+            'violation_category_id' => ['nullable', 'integer', 'exists:violation_categories,id'],
         ], [
             'end_date.after_or_equal' => 'Tanggal akhir tidak boleh lebih awal dari tanggal awal.',
         ]);
@@ -31,8 +33,14 @@ class ParentDashboardController extends Controller
         $filters = [
             'start_date' => $validated['start_date'] ?? null,
             'end_date' => $validated['end_date'] ?? null,
-            'search' => trim((string) ($validated['search'] ?? '')),
+            'attendance_status' => $validated['attendance_status'] ?? null,
+            'violation_category_id' => !empty($validated['violation_category_id']) ? (int) $validated['violation_category_id'] : null,
         ];
+
+        $violationCategories = ViolationCategory::query()
+            ->orderBy('default_points')
+            ->orderBy('name')
+            ->get(['id', 'name', 'default_points']);
 
         // Informasi kelas, tahun ajaran, wali kelas, dan data wali/orang tua
         $enrollment = $student->currentEnrollment();
@@ -105,20 +113,38 @@ class ParentDashboardController extends Controller
         $attendanceHistoryQuery = (clone $attendanceStatsQuery)
             ->with('schoolClass');
 
-        if ($filters['search'] !== '') {
-            $term = '%' . $filters['search'] . '%';
-            $attendanceHistoryQuery->where(function ($q) use ($term) {
-                $q->where('notes', 'like', $term)
-                    ->orWhere('attendance_type', 'like', $term)
-                    ->orWhere('status', 'like', $term);
-            });
+        if (!empty($filters['attendance_status'])) {
+            $stFilter = $filters['attendance_status'];
+            if ($stFilter === 'hadir') {
+                $attendanceHistoryQuery->where('attendance_type', 'hadir')
+                    ->where('is_late', false)
+                    ->where('status', '!=', 'rejected');
+            } elseif ($stFilter === 'terlambat') {
+                $attendanceHistoryQuery->where('status', '!=', 'rejected')
+                    ->where(function ($q) {
+                        $q->where('attendance_type', 'terlambat')
+                            ->orWhere(function ($q2) {
+                                $q2->where('attendance_type', 'hadir')->where('is_late', true);
+                            });
+                    });
+            } elseif ($stFilter === 'izin') {
+                $attendanceHistoryQuery->where('attendance_type', 'izin');
+            } elseif ($stFilter === 'sakit') {
+                $attendanceHistoryQuery->where('attendance_type', 'sakit');
+            } elseif ($stFilter === 'alpa') {
+                $attendanceHistoryQuery->where(function ($q) {
+                    $q->where('attendance_type', 'alpa')->orWhere('status', 'rejected');
+                });
+            }
         }
+
+        $appendParams = $request->only(['start_date', 'end_date', 'attendance_status', 'violation_category_id']);
 
         $attendanceHistory = $attendanceHistoryQuery
             ->orderByDesc('submitted_at')
             ->orderByDesc('id')
             ->paginate(10, ['*'], 'a_page')
-            ->appends($request->only(['start_date', 'end_date', 'search']))
+            ->appends($appendParams)
             ->fragment('riwayatPresensi');
 
         // ------------------------------------------------------------------
@@ -147,13 +173,17 @@ class ParentDashboardController extends Controller
             ->where('student_violations.student_id', $student->id)
             ->with(['category', 'schoolClass', 'reporter.teacher']);
 
-        $pointService->applyFilters($violationHistoryQuery, $filters);
+        $pointService->applyFilters($violationHistoryQuery, $violationStatsFilters);
+
+        if (!empty($filters['violation_category_id'])) {
+            $violationHistoryQuery->where('student_violations.violation_category_id', (int) $filters['violation_category_id']);
+        }
 
         $violationHistory = $violationHistoryQuery
             ->orderByDesc('occurred_at')
             ->orderByDesc('id')
             ->paginate(10, ['*'], 'v_page')
-            ->appends($request->only(['start_date', 'end_date', 'search']))
+            ->appends($appendParams)
             ->fragment('riwayatPelanggaran');
 
         $now = Carbon::now('Asia/Jakarta');
@@ -163,6 +193,7 @@ class ParentDashboardController extends Controller
             'currentClass' => $currentClass,
             'primaryGuardian' => $primaryGuardian,
             'filters' => $filters,
+            'violationCategories' => $violationCategories,
             'attendanceSummary' => $attendanceSummary,
             'attendanceHistory' => $attendanceHistory,
             'totalViolationPoints' => $totalViolationPoints,
