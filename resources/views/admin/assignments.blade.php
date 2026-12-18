@@ -78,7 +78,7 @@
         <div class="v-card-head">
           <div>
             <h2 class="v-card-title"><i class="fa-solid fa-clipboard-user"></i> 2. Penugasan Guru Piket</h2>
-            <p class="v-card-desc">Atur guru yang mendapatkan penugasan sebagai Guru Piket (disimpan pada pengaturan sistem <code>assignments.duty_teachers</code>).</p>
+            <p class="v-card-desc">Atur daftar guru yang mendapatkan penugasan sebagai Guru Piket.</p>
           </div>
         </div>
 

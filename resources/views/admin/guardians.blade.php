@@ -25,7 +25,7 @@
         <div>
           <span class="v-page-kicker"><i class="fa-solid fa-people-roof"></i> Master Wali &amp; Relasi Siswa</span>
           <h1 class="v-page-title">Manajemen Data Orang Tua</h1>
-          <p class="v-page-subtitle">Kelola akun orang tua dan hubungkan dengan satu atau beberapa siswa melalui tabel relasi <code>guardian_student</code>.</p>
+          <p class="v-page-subtitle">Kelola akun orang tua dan hubungkan dengan satu atau beberapa siswa yang menjadi tanggung jawabnya.</p>
         </div>
         <div class="v-head-actions">
           <button type="button" class="v-btn v-btn-primary" id="btnAddGuardian"><i class="fa-solid fa-plus"></i><span>Tambah Orang Tua</span></button>

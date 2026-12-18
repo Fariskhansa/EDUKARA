@@ -61,7 +61,7 @@
           </span>
           <h1 class="v-page-title">Dashboard Administrasi Sistem</h1>
           <p class="v-page-subtitle">
-            Kelola akun pengguna, data master siswa, guru, orang tua, kelas, penugasan, RBAC, dan pengaturan sekolah.
+            Kelola akun pengguna, data master siswa, guru, orang tua, kelas, penugasan, hak akses, dan pengaturan sekolah.
             @if($activeAcademicYear)
               &bull; Tahun Ajaran Aktif: <strong>{{ $activeAcademicYear->name }}</strong>
             @endif
@@ -134,7 +134,7 @@
           <div class="v-card-head">
             <div>
               <h2 class="v-card-title"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Distribusi Pengguna per Role</h2>
-              <p class="v-card-desc">Sebaran akun pengguna berdasarkan role RBAC yang aktif di database.</p>
+              <p class="v-card-desc">Sebaran akun pengguna berdasarkan role yang aktif di sistem.</p>
             </div>
           </div>
           <div class="v-chart-box" style="height:260px;">
@@ -146,7 +146,7 @@
           <div class="v-card-head">
             <div>
               <h2 class="v-card-title"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Aktivitas Sistem Terbaru</h2>
-              <p class="v-card-desc">Log aktivitas aktual terbaru yang tercatat pada tabel <code>activity_logs</code>.</p>
+              <p class="v-card-desc">Riwayat aktivitas administrasi terbaru yang tercatat pada sistem.</p>
             </div>
           </div>
 

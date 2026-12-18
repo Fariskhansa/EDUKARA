@@ -170,7 +170,7 @@
           </span>
           <h1 class="v-page-title">Pemantauan Siswa: {{ $student->full_name }}</h1>
           <p class="v-page-subtitle">
-            Pantau kehadiran harian dan catatan kedisiplinan putra/putri Anda secara langsung dan akurat dari database sekolah.
+            Pantau kehadiran harian dan catatan kedisiplinan putra/putri Anda secara langsung dan akurat.
           </p>
         </div>
       </div>
@@ -293,7 +293,7 @@
               <i class="fa-solid fa-clipboard-user" aria-hidden="true"></i>
               Ringkasan Presensi Siswa
             </h2>
-            <p class="v-card-desc">Rekap kehadiran dari seluruh catatan presensi yang tersimpan di database.</p>
+            <p class="v-card-desc">Rekap kehadiran dari seluruh catatan presensi yang tercatat di sekolah.</p>
           </div>
         </div>
 

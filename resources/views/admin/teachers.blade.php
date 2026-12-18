@@ -146,7 +146,7 @@
         <div class="v-detail-item"><span class="v-readonly-label">NIP</span><span class="v-readonly-val" id="dtNip">-</span></div>
         <div class="v-detail-item"><span class="v-readonly-label">Email</span><span class="v-readonly-val" id="dtEmail">-</span></div>
         <div class="v-detail-item"><span class="v-readonly-label">Telepon</span><span class="v-readonly-val" id="dtPhone">-</span></div>
-        <div class="v-detail-item"><span class="v-readonly-label">Role RBAC</span><span class="v-readonly-val" id="dtRoles">-</span></div>
+        <div class="v-detail-item"><span class="v-readonly-label">Role Akses</span><span class="v-readonly-val" id="dtRoles">-</span></div>
         <div class="v-detail-item"><span class="v-readonly-label">Wali Kelas</span><span class="v-readonly-val" id="dtHomeroom">-</span></div>
       </div>
     </div>

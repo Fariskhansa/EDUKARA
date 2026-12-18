@@ -25,7 +25,7 @@
         <div>
           <span class="v-page-kicker"><i class="fa-solid fa-users-gear"></i> Administrasi Akun</span>
           <h1 class="v-page-title">Manajemen Pengguna</h1>
-          <p class="v-page-subtitle">Kelola seluruh akun pengguna EDUKARA dari satu sumber tabel <code>users</code> yang terhubung ke profil Siswa, Guru, dan Orang Tua.</p>
+          <p class="v-page-subtitle">Kelola seluruh akun pengguna EDUKARA yang terhubung dengan profil Siswa, Guru, dan Orang Tua secara terpusat.</p>
         </div>
         <div class="v-head-actions">
           <button type="button" class="v-btn v-btn-primary" id="btnAddUser"><i class="fa-solid fa-user-plus"></i><span>Tambah Pengguna</span></button>
