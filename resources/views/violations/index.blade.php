@@ -299,30 +299,24 @@
       <input type="hidden" name="_method" id="violationFormMethod" value="POST">
 
       <div class="v-modal-body">
-        <!-- Pencarian & Dropdown Siswa -->
-        <div class="v-field v-search-student-box">
-          <label for="studentSearchInput" class="v-label">Cari Siswa (Ketik Nama, NIS, atau Kelas)</label>
-          <input type="search"
-                 id="studentSearchInput"
-                 class="v-input"
-                 placeholder="Ketik untuk menyaring daftar siswa..."
-                 autocomplete="off">
-        </div>
-
-        <div class="v-field">
-          <label for="studentSelect" class="v-label">Pilih Siswa <span style="color:#b91c1c;">*</span></label>
-          <select id="studentSelect" name="student_id" class="v-select" required>
-            <option value="">-- Pilih Siswa Terdaftar --</option>
-            @foreach($studentOptions as $opt)
-              <option value="{{ $opt['id'] }}"
-                      data-nis="{{ $opt['nis'] }}"
-                      data-class="{{ $opt['class_name'] }}"
-                      data-points="{{ $opt['total_points'] }}"
-                      @selected((string) old('student_id') === (string) $opt['id'])>
-                {{ $opt['full_name'] }} — {{ $opt['nis'] }} ({{ $opt['class_name'] }})
-              </option>
-            @endforeach
-          </select>
+        <!-- Live Autocomplete Pencarian & Pilih Siswa -->
+        <div class="v-field v-combobox" id="studentCombobox">
+          <label for="studentComboboxInput" class="v-label">Cari &amp; Pilih Siswa <span style="color:#b91c1c;">*</span></label>
+          <input type="hidden" id="studentIdInput" name="student_id" value="{{ old('student_id') }}">
+          <div class="v-combobox-input-wrap">
+            <i class="fa-solid fa-magnifying-glass v-combobox-icon" aria-hidden="true"></i>
+            <input type="text"
+                   id="studentComboboxInput"
+                   class="v-input v-combobox-input"
+                   placeholder="Ketik nama siswa, NIS, atau kelas..."
+                   autocomplete="off"
+                   role="combobox"
+                   aria-autocomplete="list"
+                   aria-expanded="false"
+                   aria-controls="studentComboboxList">
+            <button type="button" class="v-combobox-clear" id="btnClearStudent" aria-label="Hapus pilihan siswa" hidden>&times;</button>
+            <div class="v-combobox-dropdown" id="studentComboboxList" role="listbox" hidden></div>
+          </div>
           <span class="v-search-hint" id="studentMatchHint"></span>
         </div>
 
@@ -494,8 +488,11 @@ document.addEventListener('DOMContentLoaded', function () {
   const form = document.getElementById('violationForm');
   const methodInput = document.getElementById('violationFormMethod');
   const modalTitleText = document.querySelector('#violationModalTitle span');
-  const studentSearch = document.getElementById('studentSearchInput');
-  const studentSelect = document.getElementById('studentSelect');
+  const combobox = document.getElementById('studentCombobox');
+  const cbInput = document.getElementById('studentComboboxInput');
+  const cbList = document.getElementById('studentComboboxList');
+  const cbClear = document.getElementById('btnClearStudent');
+  const studentIdInput = document.getElementById('studentIdInput');
   const studentMatchHint = document.getElementById('studentMatchHint');
   const categorySelect = document.getElementById('categorySelect');
   const occurredAtInput = document.getElementById('occurredAtInput');
@@ -511,12 +508,19 @@ document.addEventListener('DOMContentLoaded', function () {
   const updateBaseUrl = @json(url('/pelanggaran'));
   const defaultDate = @json(now('Asia/Jakarta')->format('Y-m-d'));
 
-  function syncStudentInfo() {
-    const opt = studentSelect.options[studentSelect.selectedIndex];
-    if (opt && opt.value) {
-      infoNis.textContent = opt.dataset.nis || '-';
-      infoClass.textContent = opt.dataset.class || '-';
-      infoAcc.textContent = (opt.dataset.points || '0') + ' Poin';
+  let filteredStudents = [];
+  let activeIndex = -1;
+  let selectedDisplayText = '';
+
+  function formatStudentLabel(st) {
+    return st.nis + ' — ' + st.full_name + ' (' + st.class_name + ')';
+  }
+
+  function setStudentInfo(st) {
+    if (st) {
+      infoNis.textContent = st.nis || '-';
+      infoClass.textContent = st.class_name || '-';
+      infoAcc.textContent = (st.total_points || '0') + ' Poin';
     } else {
       infoNis.textContent = '-';
       infoClass.textContent = '-';
@@ -524,41 +528,140 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  function clearValidationError() {
+    cbInput.classList.remove('is-invalid');
+    studentMatchHint.classList.remove('is-error');
+  }
+
+  function closeDropdown() {
+    cbList.hidden = true;
+    cbInput.setAttribute('aria-expanded', 'false');
+    activeIndex = -1;
+  }
+
+  function updateActiveHighlight(scrollIntoView) {
+    const items = cbList.querySelectorAll('.v-combobox-option');
+    items.forEach(function (el, idx) {
+      const isAct = idx === activeIndex;
+      el.classList.toggle('is-active', isAct);
+      el.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      if (isAct && scrollIntoView) {
+        el.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+
+  function selectStudent(st) {
+    if (!st) {
+      studentIdInput.value = '';
+      cbInput.value = '';
+      selectedDisplayText = '';
+      cbClear.hidden = true;
+      setStudentInfo(null);
+      clearValidationError();
+      studentMatchHint.textContent = 'Total ' + studentOptionsData.length + ' siswa aktif tersedia. Ketik untuk mencari.';
+      return;
+    }
+    studentIdInput.value = st.id;
+    selectedDisplayText = formatStudentLabel(st);
+    cbInput.value = selectedDisplayText;
+    cbClear.hidden = false;
+    setStudentInfo(st);
+    clearValidationError();
+    studentMatchHint.textContent = 'Siswa dipilih: ' + st.full_name + ' (' + st.nis + ' • ' + st.class_name + ')';
+    closeDropdown();
+  }
+
+  function selectStudentById(id) {
+    if (!id) {
+      selectStudent(null);
+      return;
+    }
+    const found = studentOptionsData.find(function (st) {
+      return String(st.id) === String(id);
+    });
+    selectStudent(found || null);
+  }
+
+  function renderDropdown(term, openAfter) {
+    const t = (term || '').trim().toLowerCase();
+    filteredStudents = studentOptionsData.filter(function (st) {
+      if (!t) return true;
+      const hay = (st.nis + ' ' + st.full_name + ' ' + st.class_name).toLowerCase();
+      return hay.includes(t);
+    });
+
+    cbList.innerHTML = '';
+    if (filteredStudents.length === 0) {
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'v-combobox-empty';
+      emptyEl.textContent = 'Tidak ada siswa yang cocok dengan "' + term + '".';
+      cbList.appendChild(emptyEl);
+      activeIndex = -1;
+    } else {
+      const currentId = String(studentIdInput.value || '');
+      const existingIdx = currentId
+        ? filteredStudents.findIndex(function (st) { return String(st.id) === currentId; })
+        : -1;
+      activeIndex = existingIdx >= 0 ? existingIdx : 0;
+
+      filteredStudents.forEach(function (st, idx) {
+        const opt = document.createElement('div');
+        opt.className = 'v-combobox-option' + (idx === activeIndex ? ' is-active' : '');
+        opt.setAttribute('role', 'option');
+        opt.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
+
+        const main = document.createElement('span');
+        main.className = 'v-combobox-option-main';
+
+        const nisSpan = document.createElement('span');
+        nisSpan.className = 'v-cb-nis';
+        nisSpan.textContent = st.nis;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'v-cb-name';
+        nameSpan.textContent = st.full_name;
+
+        const classSpan = document.createElement('span');
+        classSpan.className = 'v-cb-class';
+        classSpan.textContent = st.class_name;
+
+        main.appendChild(nisSpan);
+        main.appendChild(nameSpan);
+        opt.appendChild(main);
+        opt.appendChild(classSpan);
+
+        opt.addEventListener('mouseenter', function () {
+          activeIndex = idx;
+          updateActiveHighlight(false);
+        });
+        opt.addEventListener('mousedown', function (e) {
+          e.preventDefault();
+          selectStudent(st);
+        });
+
+        cbList.appendChild(opt);
+      });
+    }
+
+    if (openAfter) {
+      cbList.hidden = false;
+      cbInput.setAttribute('aria-expanded', 'true');
+      updateActiveHighlight(true);
+    }
+
+    clearValidationError();
+    if (t) {
+      studentMatchHint.textContent = filteredStudents.length + ' siswa cocok dengan "' + term + '".';
+    } else if (!studentIdInput.value) {
+      studentMatchHint.textContent = 'Total ' + studentOptionsData.length + ' siswa aktif tersedia. Ketik untuk mencari.';
+    }
+  }
+
   function syncCategoryInfo() {
     const opt = categorySelect.options[categorySelect.selectedIndex];
     const pts = opt ? (opt.dataset.points || '0') : '0';
     infoPoints.textContent = pts + ' Poin';
-  }
-
-  function rebuildStudentOptions(filterText, selectedId) {
-    const term = (filterText || '').trim().toLowerCase();
-    const currentSelection = selectedId !== undefined ? String(selectedId) : String(studentSelect.value || '');
-    studentSelect.innerHTML = '<option value="">-- Pilih Siswa Terdaftar --</option>';
-
-    let matchCount = 0;
-    studentOptionsData.forEach(function (st) {
-      const hay = (st.full_name + ' ' + st.nis + ' ' + st.class_name).toLowerCase();
-      if (term === '' || hay.includes(term) || String(st.id) === currentSelection) {
-        const option = document.createElement('option');
-        option.value = st.id;
-        option.textContent = st.full_name + ' — ' + st.nis + ' (' + st.class_name + ')';
-        option.dataset.nis = st.nis;
-        option.dataset.class = st.class_name;
-        option.dataset.points = st.total_points;
-        if (String(st.id) === currentSelection) {
-          option.selected = true;
-        }
-        studentSelect.appendChild(option);
-        matchCount++;
-      }
-    });
-
-    if (term !== '') {
-      studentMatchHint.textContent = matchCount + ' siswa cocok dengan kata kunci "' + filterText + '".';
-    } else {
-      studentMatchHint.textContent = 'Total ' + studentOptionsData.length + ' siswa aktif tersedia.';
-    }
-    syncStudentInfo();
   }
 
   function ensureCategoryOption(categoryId) {
@@ -580,14 +683,15 @@ document.addEventListener('DOMContentLoaded', function () {
     methodInput.value = 'POST';
     modalTitleText.textContent = 'Catat Pelanggaran Siswa';
     submitText.textContent = 'Simpan';
-    studentSearch.value = '';
-    rebuildStudentOptions('', '');
+    submitBtn.disabled = false;
+    selectStudent(null);
+    closeDropdown();
     categorySelect.value = '';
     occurredAtInput.value = defaultDate;
     descriptionInput.value = '';
-    syncStudentInfo();
     syncCategoryInfo();
     formModal.classList.add('is-open');
+    setTimeout(function () { cbInput.focus(); }, 60);
   }
 
   function openEditModal(btn) {
@@ -596,20 +700,75 @@ document.addEventListener('DOMContentLoaded', function () {
     methodInput.value = 'PUT';
     modalTitleText.textContent = 'Perbarui Catatan Pelanggaran';
     submitText.textContent = 'Simpan Perubahan';
-    studentSearch.value = '';
-    rebuildStudentOptions('', btn.dataset.studentId);
+    submitBtn.disabled = false;
+    selectStudentById(btn.dataset.studentId);
+    closeDropdown();
     ensureCategoryOption(btn.dataset.categoryId);
     categorySelect.value = btn.dataset.categoryId || '';
     occurredAtInput.value = btn.dataset.occurredDate || defaultDate;
     descriptionInput.value = btn.dataset.description || '';
-    syncStudentInfo();
     syncCategoryInfo();
     formModal.classList.add('is-open');
   }
 
   function closeFormModal() {
+    closeDropdown();
     formModal.classList.remove('is-open');
   }
+
+  cbInput.addEventListener('focus', function () {
+    const query = (studentIdInput.value && cbInput.value === selectedDisplayText) ? '' : cbInput.value;
+    renderDropdown(query, true);
+  });
+  cbInput.addEventListener('input', function () {
+    const val = cbInput.value;
+    cbClear.hidden = val.length === 0;
+    if (studentIdInput.value && val !== selectedDisplayText) {
+      studentIdInput.value = '';
+      selectedDisplayText = '';
+      setStudentInfo(null);
+    }
+    renderDropdown(val, true);
+  });
+  cbInput.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (cbList.hidden) {
+        const query = (studentIdInput.value && cbInput.value === selectedDisplayText) ? '' : cbInput.value;
+        renderDropdown(query, true);
+        return;
+      }
+      if (filteredStudents.length > 0) {
+        activeIndex = (activeIndex + 1) % filteredStudents.length;
+        updateActiveHighlight(true);
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!cbList.hidden && filteredStudents.length > 0) {
+        activeIndex = (activeIndex - 1 + filteredStudents.length) % filteredStudents.length;
+        updateActiveHighlight(true);
+      }
+    } else if (e.key === 'Enter') {
+      if (!cbList.hidden && activeIndex >= 0 && filteredStudents[activeIndex]) {
+        e.preventDefault();
+        selectStudent(filteredStudents[activeIndex]);
+      }
+    } else if (e.key === 'Escape') {
+      if (!cbList.hidden) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeDropdown();
+      }
+    }
+  });
+  cbClear.addEventListener('click', function () {
+    selectStudent(null);
+    renderDropdown('', true);
+    cbInput.focus();
+  });
+  document.addEventListener('click', function (e) {
+    if (!combobox.contains(e.target)) closeDropdown();
+  });
 
   document.getElementById('btnOpenCreateViolation')?.addEventListener('click', openCreateModal);
   document.getElementById('btnCloseFormModal')?.addEventListener('click', closeFormModal);
@@ -624,19 +783,24 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
-  studentSearch.addEventListener('input', function () {
-    rebuildStudentOptions(studentSearch.value);
-  });
-  studentSelect.addEventListener('change', syncStudentInfo);
   categorySelect.addEventListener('change', syncCategoryInfo);
 
-  form.addEventListener('submit', function () {
+  form.addEventListener('submit', function (e) {
+    if (!studentIdInput.value) {
+      e.preventDefault();
+      cbInput.classList.add('is-invalid');
+      studentMatchHint.classList.add('is-error');
+      studentMatchHint.textContent = 'Silakan pilih siswa dari daftar hasil pencarian.';
+      renderDropdown(cbInput.value, true);
+      cbInput.focus();
+      return;
+    }
     submitBtn.disabled = true;
     submitText.textContent = 'Menyimpan...';
   });
 
   // Inisialisasi awal
-  rebuildStudentOptions('', studentSelect.value);
+  selectStudentById(@json((string) old('student_id', '')));
   syncCategoryInfo();
 
   @if($errors->any() && (old('student_id') || old('violation_category_id') || old('description')))
