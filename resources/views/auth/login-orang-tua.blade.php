@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Login Orang Tua — EDUKARA SMAN Situraja')
+@section('title', 'Login Orang Tua — EDUKARA ' . $schoolName)
 @section('body-class', 'login-body')
 
 @push('styles')
@@ -22,15 +22,15 @@
 
     <!-- Header Identitas -->
     <div class="login-header">
-      <a href="{{ route('home') }}" class="login-logo-link" title="Beranda EDUKARA SMA Negeri Situraja">
-        <img src="{{ asset('assets/images/logo-sma-situraja.png') }}"
-             alt="Logo SMA Negeri Situraja"
+      <a href="{{ route('home') }}" class="login-logo-link" title="Beranda EDUKARA {{ $schoolName }}">
+        <img src="{{ $schoolLogoUrl }}"
+             alt="Logo {{ $schoolName }}"
              class="login-logo"
              width="64"
              height="64">
       </a>
       <h1 class="login-title">EDUKARA</h1>
-      <p class="login-subtitle">Portal Orang Tua / Wali &mdash; SI Kesiswaan SMAN Situraja</p>
+      <p class="login-subtitle">Portal Orang Tua / Wali &mdash; SI Kesiswaan {{ $schoolName }}</p>
     </div>
 
     <!-- Alert Status Berhasil / Notifikasi Umum -->
@@ -82,7 +82,7 @@
             @error('nis') aria-invalid="true" aria-describedby="nisError" @enderror
           >
         </div>
-        <span class="form-hint" id="nisHint">Masukkan NIS putra/putri Anda yang terdaftar aktif di SMAN Situraja.</span>
+        <span class="form-hint" id="nisHint">Masukkan NIS putra/putri Anda yang terdaftar aktif di {{ $schoolName }}.</span>
         @error('nis')
           <span class="error-message" id="nisError" role="alert">{{ $message }}</span>
         @enderror
@@ -110,7 +110,7 @@
     <!-- Footer Kartu -->
     <div class="login-footer">
       <p class="motto-text">"Kawignyan Askaraning Tyas"</p>
-      <p class="copyright-text">&copy; 2026 EDUKARA &mdash; SMA Negeri Situraja</p>
+      <p class="copyright-text">&copy; 2026 EDUKARA &mdash; {{ $schoolName }}</p>
     </div>
 
   </div>

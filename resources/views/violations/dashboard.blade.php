@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Dashboard Pelanggaran Siswa — EDUKARA SMAN Situraja')
+@section('title', 'Dashboard Pelanggaran Siswa — EDUKARA ' . $schoolName)
 @section('body-class', 'dashboard-body')
 
 @push('styles')
@@ -44,7 +44,7 @@
           </span>
           <h1 class="v-page-title">Dashboard Pelanggaran Siswa</h1>
           <p class="v-page-subtitle">
-            Rekapitulasi statistik, tren periode, distribusi jenis, dan akumulasi poin pelanggaran siswa SMAN Situraja.
+            Rekapitulasi statistik, tren periode, distribusi jenis, dan akumulasi poin pelanggaran siswa {{ $schoolName }}.
           </p>
         </div>
 

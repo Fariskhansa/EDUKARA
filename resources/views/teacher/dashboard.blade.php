@@ -260,15 +260,15 @@
   <header class="dashboard-header">
     <div class="dashboard-header-inner">
       <div class="header-brand">
-        <a href="{{ route('home') }}" class="brand-link" title="Beranda EDUKARA SMA Negeri Situraja">
-          <img src="{{ asset('assets/images/logo-sma-situraja.png') }}"
-               alt="Logo SMAN Situraja"
+        <a href="{{ route('home') }}" class="brand-link" title="Beranda EDUKARA {{ $schoolName }}">
+          <img src="{{ $schoolLogoUrl }}"
+               alt="Logo {{ $schoolName }}"
                class="brand-logo"
                width="40"
                height="40">
           <div class="brand-info">
             <span class="brand-title">EDUKARA</span>
-            <span class="brand-tag">Portal Guru • SMAN Situraja</span>
+            <span class="brand-tag">Portal Guru • {{ $schoolName }}</span>
           </div>
         </a>
       </div>
@@ -581,7 +581,7 @@
                                 </span>
                                 <span style="font-size:0.75rem;color:#475569;">
                                   <i class="fa-solid fa-location-dot text-success"></i>
-                                  SMAN Situraja ({{ $item['distance_m'] ?? 0 }}m)
+                                  {{ $schoolName }} ({{ $item['distance_m'] ?? 0 }}m)
                                 </span>
                                 @if(!empty($sub->attachment_path))
                                   <a href="{{ asset($sub->attachment_path) }}"
@@ -659,7 +659,7 @@
   <!-- ============ FOOTER ============ -->
   <footer class="dashboard-footer">
     <div class="container footer-content">
-      <p>&copy; 2026 EDUKARA — Portal Guru &amp; Wali Kelas SMA Negeri Situraja</p>
+      <p>&copy; 2026 EDUKARA — Portal Guru &amp; Wali Kelas {{ $schoolName }}</p>
       <p class="footer-motto-small">"Kawignyan Askaraning Tyas"</p>
     </div>
   </footer>

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Manajemen Jenis Pelanggaran — EDUKARA SMAN Situraja')
+@section('title', 'Manajemen Jenis Pelanggaran — EDUKARA ' . $schoolName)
 @section('body-class', 'dashboard-body')
 
 @push('styles')
@@ -59,7 +59,7 @@
           <div>
             <h2 class="v-card-title">
               <i class="fa-solid fa-list-check" aria-hidden="true"></i>
-              Daftar Jenis Pelanggaran SMAN Situraja
+              Daftar Jenis Pelanggaran {{ $schoolName }}
             </h2>
             <p class="v-card-desc">
               Jenis pelanggaran yang sudah digunakan dalam catatan siswa tidak dapat dihapus untuk menjaga histori poin, namun dapat dinonaktifkan.

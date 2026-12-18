@@ -1,16 +1,16 @@
 @extends('layouts.app')
 
-@section('title', 'EDUKARA — Sistem Informasi Kesiswaan SMA Negeri Situraja')
+@section('title', 'EDUKARA — Sistem Informasi Kesiswaan ' . $schoolName)
 
 @section('content')
   <!-- ============ NAVBAR ============ -->
   <header class="navbar" id="navbar">
     <div class="navbar-inner">
       <a href="{{ route('home') }}" class="navbar-brand">
-        <img src="{{ asset('assets/images/logo-sma-situraja.png') }}" alt="Logo SMA Negeri Situraja" class="navbar-logo" width="40" height="40">
+        <img src="{{ $schoolLogoUrl }}" alt="Logo {{ $schoolName }}" class="navbar-logo" width="40" height="40">
         <div class="navbar-brand-text">
           <span class="navbar-title">EDUKARA</span>
-          <span class="navbar-subtitle">SI Kesiswaan SMAN Situraja</span>
+          <span class="navbar-subtitle">SI Kesiswaan {{ $schoolName }}</span>
         </div>
       </a>
 
@@ -61,12 +61,12 @@
 
   <!-- ============ HERO SECTION ============ -->
   <section class="hero" id="beranda">
-    <div class="hero-bg" role="img" aria-label="Foto Gedung SMA Negeri Situraja"></div>
+    <div class="hero-bg" role="img" aria-label="Foto Gedung {{ $schoolName }}"></div>
     <div class="hero-overlay"></div>
     <div class="hero-content">
-      <img src="{{ asset('assets/images/logo-sma-situraja.png') }}" alt="Logo SMAN Situraja" class="hero-logo" width="96" height="96">
-      <h1 class="hero-title">EDUKARA <span class="hero-title-break">SMA Situraja</span></h1>
-      <p class="hero-desc">Sistem Informasi Kesiswaan SMA Negeri Situraja. Kelola data absensi digital, catatan kedisiplinan, laporan, dan pemantauan siswa dalam satu platform terpadu.</p>
+      <img src="{{ $schoolLogoUrl }}" alt="Logo {{ $schoolName }}" class="hero-logo" width="96" height="96">
+      <h1 class="hero-title">EDUKARA <span class="hero-title-break">{{ $schoolName }}</span></h1>
+      <p class="hero-desc">Sistem Informasi Kesiswaan {{ $schoolName }}. Kelola data absensi digital, catatan kedisiplinan, laporan, dan pemantauan siswa dalam satu platform terpadu.</p>
       <div class="hero-actions">
         @auth
           @if(Auth::user()->hasRole('admin_sistem'))
@@ -175,9 +175,9 @@
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <img src="{{ asset('assets/images/logo-sma-situraja.png') }}" alt="" class="footer-logo" width="48" height="48" aria-hidden="true">
+          <img src="{{ $schoolLogoUrl }}" alt="" class="footer-logo" width="48" height="48" aria-hidden="true">
           <div>
-            <p class="footer-school-name">SMA Negeri Situraja</p>
+            <p class="footer-school-name">{{ $schoolName }}</p>
             <p class="footer-motto">Kawignyan Askaraning Tyas</p>
           </div>
         </div>
@@ -185,7 +185,7 @@
         <div class="footer-contact">
           <h4>Kontak</h4>
           <address>
-            <p><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Jl. Raya Situraja, Kec. Situraja, Kab. Sumedang, Jawa Barat</p>
+            <p><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{ $schoolAddress }}</p>
             <p><i class="fa-solid fa-phone" aria-hidden="true"></i> <a href="tel:+62XXXXXXXXXX">(0261) XXX-XXXX</a></p>
             <p><i class="fa-solid fa-envelope" aria-hidden="true"></i> <a href="mailto:info@smansituraja.sch.id">info@smansituraja.sch.id</a></p>
           </address>
@@ -203,7 +203,7 @@
       </div>
 
       <div class="footer-bottom">
-        <p>&copy; 2026 EDUKARA — SMA Negeri Situraja. Sistem Informasi Kesiswaan.</p>
+        <p>&copy; 2026 EDUKARA — {{ $schoolName }}. Sistem Informasi Kesiswaan.</p>
       </div>
     </div>
   </footer>

@@ -75,15 +75,15 @@
   <header class="dashboard-header">
     <div class="dashboard-header-inner">
       <div class="header-brand">
-        <a href="{{ route('home') }}" class="brand-link" title="Beranda EDUKARA SMA Negeri Situraja">
-          <img src="{{ asset('assets/images/logo-sma-situraja.png') }}"
-               alt="Logo SMAN Situraja"
+        <a href="{{ route('home') }}" class="brand-link" title="Beranda EDUKARA {{ $schoolName }}">
+          <img src="{{ $schoolLogoUrl }}"
+               alt="Logo {{ $schoolName }}"
                class="brand-logo"
                width="40"
                height="40">
           <div class="brand-info">
             <span class="brand-title">EDUKARA</span>
-            <span class="brand-tag">Portal Orang Tua &bull; SMAN Situraja</span>
+            <span class="brand-tag">Portal Orang Tua &bull; {{ $schoolName }}</span>
           </div>
         </a>
       </div>
@@ -280,7 +280,7 @@
           </div>
           <div class="parent-info-item">
             <span class="parent-info-label">Kontak Wali Terdaftar</span>
-            <span class="parent-info-value">{{ $primaryGuardian?->full_name ?? 'Wali Siswa SMAN Situraja' }}</span>
+            <span class="parent-info-value">{{ $primaryGuardian?->full_name ?? 'Wali Siswa ' . $schoolName }}</span>
           </div>
         </div>
       </section>
@@ -553,7 +553,7 @@
   <!-- ============ FOOTER ============ -->
   <footer class="dashboard-footer">
     <div class="container footer-content">
-      <p>&copy; 2026 EDUKARA &mdash; Portal Orang Tua SMA Negeri Situraja</p>
+      <p>&copy; 2026 EDUKARA &mdash; Portal Orang Tua {{ $schoolName }}</p>
       <p class="footer-motto-small">"Kawignyan Askaraning Tyas"</p>
     </div>
   </footer>

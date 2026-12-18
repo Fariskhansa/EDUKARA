@@ -94,6 +94,7 @@ class StudentDashboardController extends Controller
         }
 
         $schoolGps = $this->getSchoolGpsConfig();
+        $schoolProfile = SchoolSetting::schoolProfile();
 
         return view('student.dashboard', [
             'student' => $student,
@@ -110,11 +111,11 @@ class StudentDashboardController extends Controller
             'recentAttendance' => $recentAttendance,
             'greetingTime' => $greetingTime,
             'schoolConfig' => [
-                'name' => self::TEST_MODE_NEARBY_LOCATION ? 'AREA SEKITAR ANDA (MODE TEST — SMAN SITURAJA)' : self::SCHOOL_NAME,
-                'street' => self::SCHOOL_STREET,
+                'name' => self::TEST_MODE_NEARBY_LOCATION ? 'AREA SEKITAR ANDA (MODE TEST — ' . $schoolProfile['name'] . ')' : $schoolProfile['name'],
+                'street' => $schoolProfile['address'],
                 'address' => self::TEST_MODE_NEARBY_LOCATION
-                    ? 'Mode Test Area Sekitar Aktif (Default: ' . self::SCHOOL_ADDRESS . ')'
-                    : self::SCHOOL_ADDRESS,
+                    ? 'Mode Test Area Sekitar Aktif (Default: ' . $schoolProfile['address'] . ')'
+                    : $schoolProfile['address'],
                 'lat' => $schoolGps['lat'],
                 'lng' => $schoolGps['lng'],
                 'radius_m' => $schoolGps['radius_m'],
@@ -188,7 +189,8 @@ class StudentDashboardController extends Controller
         if ($distanceMeters > $schoolGps['radius_m']) {
             $roundedDist = (int) round($distanceMeters);
             $maxRadius = (int) round($schoolGps['radius_m']);
-            $outMsg = "Lokasi tidak valid / berada di luar area sekolah SMAN Situraja (terdeteksi {$roundedDist} meter dari titik sekolah, batas radius {$maxRadius} meter). Tidak bisa melakukan absensi.";
+            $activeSchoolName = SchoolSetting::schoolProfile()['name'];
+            $outMsg = "Lokasi tidak valid / berada di luar area sekolah {$activeSchoolName} (terdeteksi {$roundedDist} meter dari titik sekolah, batas radius {$maxRadius} meter). Tidak bisa melakukan absensi.";
 
             if ($request->expectsJson()) {
                 return response()->json([

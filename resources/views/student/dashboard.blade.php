@@ -14,15 +14,15 @@
   <header class="dashboard-header">
     <div class="dashboard-header-inner">
       <div class="header-brand">
-        <a href="{{ route('home') }}" class="brand-link" title="Beranda EDUKARA SMA Negeri Situraja">
-          <img src="{{ asset('assets/images/logo-sma-situraja.png') }}"
-               alt="Logo SMAN Situraja"
+        <a href="{{ route('home') }}" class="brand-link" title="Beranda EDUKARA {{ $schoolName }}">
+          <img src="{{ $schoolLogoUrl }}"
+               alt="Logo {{ $schoolName }}"
                class="brand-logo"
                width="40"
                height="40">
           <div class="brand-info">
             <span class="brand-title">EDUKARA</span>
-            <span class="brand-tag">SMAN Situraja</span>
+            <span class="brand-tag">{{ $schoolName }}</span>
           </div>
         </a>
       </div>
@@ -129,7 +129,7 @@
                       @if(!empty($todaySubmission->notes))
                         • Keterangan: <em>{{ $todaySubmission->notes }}</em>
                       @elseif($todaySubmission->geofence_flag === 'inside')
-                        • Lokasi tervalidasi di SMAN Situraja ({{ (int) round($todaySubmission->distance_from_school_m ?? 0) }}m).
+                        • Lokasi tervalidasi di {{ $schoolName }} ({{ (int) round($todaySubmission->distance_from_school_m ?? 0) }}m).
                       @endif
                       @if(!empty($todaySubmission->attachment_path))
                         • <a href="{{ asset($todaySubmission->attachment_path) }}" target="_blank" rel="noopener" style="color:#1e73be;font-weight:700;text-decoration:underline;">Lihat Surat Dispensasi</a>
@@ -209,7 +209,7 @@
                   </div>
                   <h2 class="status-heading">Catat Kehadiran Sekarang</h2>
                   <p class="status-desc">
-                    Pastikan GPS perangkat aktif di <strong>{{ !empty($schoolConfig['test_mode_nearby']) ? 'Area Sekitar Anda (Mode Test)' : 'SMAN Situraja' }}</strong> kelas <strong>{{ $currentClass ? $currentClass->name : 'X-1' }}</strong>. Presensi lewat pukul {{ str_replace(':', '.', $schoolConfig['late_cutoff'] ?? '23.00') }} WIB otomatis tercatat Terlambat.
+                    Pastikan GPS perangkat aktif di <strong>{{ !empty($schoolConfig['test_mode_nearby']) ? 'Area Sekitar Anda (Mode Test)' : $schoolName }}</strong> kelas <strong>{{ $currentClass ? $currentClass->name : 'X-1' }}</strong>. Presensi lewat pukul {{ str_replace(':', '.', $schoolConfig['late_cutoff'] ?? '23.00') }} WIB otomatis tercatat Terlambat.
                   </p>
                 </div>
               </div>
@@ -367,7 +367,7 @@
             <i class="fa-solid fa-circle-info"></i>
           </div>
           <div class="notice-text">
-            <h4>Panduan Disiplin Belajar SMA Negeri Situraja</h4>
+            <h4>Panduan Disiplin Belajar {{ $schoolName }}</h4>
             <p>
               Motto Almamater: <em>"Kawignyan Askaraning Tyas"</em> (Pengetahuan adalah Cahaya Jiwa). 
               Lakukan pemindaian absensi sebelum jam 06.30 WIB setiap hari sekolah. Jika kamera ponsel atau sinyal GPS mengalami kendala, segera lapor ke guru piket di lobi sekolah.
@@ -410,10 +410,10 @@
         <!-- Informasi Lokasi Sekolah Acuan -->
         <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:0.8rem;color:#334155;">
           <div style="font-weight:700;color:#092540;margin-bottom:2px;">
-            <i class="fa-solid fa-school text-primary"></i> Titik Lokasi Validasi: {{ $schoolConfig['name'] ?? 'SMAN SITURAJA' }}
+            <i class="fa-solid fa-school text-primary"></i> Titik Lokasi Validasi: {{ $schoolConfig['name'] ?? $schoolName }}
           </div>
           <div style="font-size:0.75rem;color:#475569;line-height:1.4;">
-            {{ $schoolConfig['address'] ?? 'JL. KAUM NO. 14 SITURAJA - SUMEDANG 45371, Situraja, Kec. Situraja, Kab. Sumedang, Jawa Barat, 45371' }}
+            {{ $schoolConfig['address'] ?? $schoolAddress }}
           </div>
         </div>
 
@@ -428,7 +428,7 @@
                 Mengambil Titik Lokasi GPS...
               </strong>
               <p id="gpsStatusDesc" style="margin:0;font-size:0.8rem;color:#1e40af;line-height:1.45;">
-                Mohon izinkan akses lokasi pada browser untuk memvalidasi posisi terhadap SMAN Situraja.
+                Mohon izinkan akses lokasi pada browser untuk memvalidasi posisi terhadap {{ $schoolName }}.
               </p>
               <div id="gpsCoordsInfo" style="margin-top:6px;font-size:0.725rem;color:#475569;display:none;"></div>
             </div>
@@ -644,7 +644,7 @@
   <!-- ============ FOOTER ============ -->
   <footer class="dashboard-footer">
     <div class="container footer-content">
-      <p>&copy; 2026 EDUKARA — SMA Negeri Situraja</p>
+      <p>&copy; 2026 EDUKARA — {{ $schoolName }}</p>
       <p class="footer-motto-small">"Kawignyan Askaraning Tyas"</p>
     </div>
   </footer>
@@ -743,7 +743,7 @@
     title.style.color = '#1e3a8a';
     title.textContent = 'Mengambil Titik Lokasi GPS...';
     desc.style.color = '#1e40af';
-    desc.textContent = 'Memeriksa posisi perangkat terhadap lokasi SMAN Situraja (Jl. Kaum No. 14 Situraja)...';
+    desc.textContent = `Memeriksa posisi perangkat terhadap lokasi ${SCHOOL_CONFIG.name} (${SCHOOL_CONFIG.address})...`;
     coords.style.display = 'none';
 
     btn.disabled = true;
@@ -765,7 +765,7 @@
     icon.style.color = '#16a34a';
     icon.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
     title.style.color = '#14532d';
-    title.textContent = 'Lokasi Valid — Berada di Area SMAN Situraja';
+    title.textContent = `Lokasi Valid — Berada di Area ${SCHOOL_CONFIG.name}`;
     desc.style.color = '#166534';
     desc.innerHTML = `Titik GPS berada di dalam lingkungan sekolah (Jarak: <strong>${Math.round(distance)} meter</strong> dari batas radius ${SCHOOL_CONFIG.radius_m} meter).`;
     coords.style.display = 'block';
@@ -807,7 +807,7 @@
     btn.innerHTML = '<i class="fa-solid fa-ban"></i> Tidak Bisa Absen';
 
     if (showAlertPopup) {
-      window.alert(desc.textContent || 'Lokasi tidak valid / berada di luar area sekolah SMAN Situraja. Tidak bisa melakukan absensi.');
+      window.alert(desc.textContent || `Lokasi tidak valid / berada di luar area sekolah ${SCHOOL_CONFIG.name}. Tidak bisa melakukan absensi.`);
     }
   }
 
@@ -847,7 +847,7 @@
           setGpsUiValid(lat, lng, acc, dist);
         } else {
           currentGpsState.isInsideSchool = false;
-          const errMsg = `Titik GPS terdeteksi <strong>${Math.round(dist)} meter</strong> dari SMAN Situraja (Jl. Kaum No. 14 Situraja - Sumedang 45371). Lokasi berada di luar area sekolah (maksimal ${SCHOOL_CONFIG.radius_m} meter) sehingga tidak bisa melakukan absensi.`;
+          const errMsg = `Titik GPS terdeteksi <strong>${Math.round(dist)} meter</strong> dari ${SCHOOL_CONFIG.name} (${SCHOOL_CONFIG.address}). Lokasi berada di luar area sekolah (maksimal ${SCHOOL_CONFIG.radius_m} meter) sehingga tidak bisa melakukan absensi.`;
           setGpsUiInvalid(errMsg, lat, lng, dist, true);
         }
       },
@@ -868,7 +868,7 @@
 
         let reason = 'Gagal mengambil lokasi GPS. Pastikan izin lokasi (Location Permission) dan GPS perangkat sudah aktif.';
         if (error.code === error.PERMISSION_DENIED) {
-          reason = 'Izin akses lokasi GPS ditolak. Aktifkan izin lokasi pada browser untuk melakukan absensi di SMAN Situraja.';
+          reason = `Izin akses lokasi GPS ditolak. Aktifkan izin lokasi pada browser untuk melakukan absensi di ${SCHOOL_CONFIG.name}.`;
         }
         setGpsUiInvalid(reason, null, null, 0, true);
       },

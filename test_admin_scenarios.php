@@ -333,6 +333,114 @@ runAdminTest('10. Admin melihat halaman Role & Hak Akses RBAC dan Pengaturan Sis
     return 'Halaman Role & Hak Akses (RBAC) dan Pengaturan Sistem tampil lengkap (HTTP 200).';
 });
 
+// 11. Perubahan Pengaturan Sekolah (Nama, Alamat, Logo) sinkron di seluruh halaman aplikasi
+runAdminTest('11. Perubahan Pengaturan Sekolah (Nama, Alamat, Logo) tampil di seluruh halaman', function () use ($kernel, $app, $admin, $siswa, $guru) {
+    $origName = SchoolSetting::where('key', 'school.name')->value('value');
+    $origAddr = SchoolSetting::where('key', 'school.address')->value('value');
+    $origLogo = SchoolSetting::where('key', 'school.logo_path')->value('value');
+    $uploadedPath = null;
+    $tmpImg = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'edukara_test_logo_' . uniqid() . '.png';
+
+    try {
+        // Buat file PNG 1x1 valid untuk uji unggah logo
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        file_put_contents($tmpImg, $pngBytes);
+        $uploadedFile = new \Illuminate\Http\UploadedFile($tmpImg, 'logo-uji.png', 'image/png', null, true);
+
+        Auth::login($admin);
+        $session = $app['session']->driver();
+        if (!$session->isStarted()) {
+            $session->start();
+        }
+        $req = Request::create('/admin/pengaturan/sekolah', 'POST', [
+            '_method' => 'PUT',
+            '_token' => $session->token(),
+            'school_name' => 'SMA Uji Sinkronisasi Global',
+            'school_address' => 'Jl. Pendidikan Uji No. 99 Sumedang',
+        ], [], [
+            'school_logo' => $uploadedFile,
+        ]);
+        $req->setLaravelSession($session);
+        $res = $kernel->handle($req);
+        if ($res->getStatusCode() !== 302) {
+            throw new Exception('Simpan pengaturan sekolah gagal, HTTP ' . $res->getStatusCode());
+        }
+
+        $savedLogo = trim((string) SchoolSetting::where('key', 'school.logo_path')->value('value'), '"');
+        if (!str_contains($savedLogo, 'logo-school-')) {
+            throw new Exception('Logo baru tidak tersimpan di school_settings: ' . $savedLogo);
+        }
+        $uploadedPath = public_path($savedLogo);
+
+        // 1) Halaman publik (Landing, Login Siswa, Login Guru, Login Orang Tua)
+        Auth::logout();
+        foreach (['/', '/login-siswa', '/login-guru', '/login-orang-tua'] as $publicUri) {
+            $html = adminSend($kernel, $app, 'GET', $publicUri)->getContent();
+            if (!str_contains($html, 'SMA Uji Sinkronisasi Global') || !str_contains($html, $savedLogo)) {
+                throw new Exception("Nama atau logo baru belum tampil pada {$publicUri}.");
+            }
+            if ($publicUri === '/' && !str_contains($html, 'Jl. Pendidikan Uji No. 99 Sumedang')) {
+                throw new Exception('Alamat sekolah baru belum tampil pada Landing Page (/).');
+            }
+        }
+
+        // 2) Dashboard Siswa (cek nama, alamat, dan logo)
+        Auth::login($siswa);
+        $studentHtml = adminSend($kernel, $app, 'GET', '/dashboard-siswa')->getContent();
+        if (!str_contains($studentHtml, 'SMA Uji Sinkronisasi Global')
+            || !str_contains($studentHtml, 'Jl. Pendidikan Uji No. 99 Sumedang')
+            || !str_contains($studentHtml, $savedLogo)) {
+            throw new Exception('Nama/alamat/logo sekolah baru belum tampil di Dashboard Siswa.');
+        }
+
+        // 3) Dashboard Guru & Halaman Pelanggaran
+        Auth::login($guru);
+        foreach (['/dashboard-guru', '/pelanggaran'] as $guruUri) {
+            $guruHtml = adminSend($kernel, $app, 'GET', $guruUri)->getContent();
+            if (!str_contains($guruHtml, 'SMA Uji Sinkronisasi Global') || !str_contains($guruHtml, $savedLogo)) {
+                throw new Exception("Nama atau logo baru belum tampil pada {$guruUri}.");
+            }
+        }
+
+        // 4) Dashboard Orang Tua
+        Auth::logout();
+        $pSession = $app['session']->driver();
+        $pSession->put('parent_portal', [
+            'student_id' => $siswa->student->id,
+            'nis' => $siswa->student->nis,
+            'logged_in_at' => now()->toIso8601String(),
+        ]);
+        $pReq = Request::create('/dashboard-orang-tua', 'GET');
+        $pReq->setLaravelSession($pSession);
+        $parentHtml = $kernel->handle($pReq)->getContent();
+        $pSession->forget('parent_portal');
+        if (!str_contains($parentHtml, 'SMA Uji Sinkronisasi Global') || !str_contains($parentHtml, $savedLogo)) {
+            throw new Exception('Nama atau logo baru belum tampil di Dashboard Orang Tua.');
+        }
+
+        return 'Nama, Alamat, dan Logo baru sinkron di Landing Page, Login (Siswa/Guru/Ortu), Dashboard Siswa/Guru/Ortu, Pelanggaran, dan Admin.';
+    } finally {
+        if ($origName !== null) {
+            SchoolSetting::where('key', 'school.name')->update(['value' => $origName]);
+        }
+        if ($origAddr !== null) {
+            SchoolSetting::where('key', 'school.address')->update(['value' => $origAddr]);
+        }
+        if ($origLogo !== null) {
+            SchoolSetting::where('key', 'school.logo_path')->update(['value' => $origLogo]);
+        } else {
+            SchoolSetting::where('key', 'school.logo_path')->delete();
+        }
+        SchoolSetting::clearSchoolProfileCache();
+        if ($uploadedPath && is_file($uploadedPath) && str_contains($uploadedPath, 'logo-school-')) {
+            @unlink($uploadedPath);
+        }
+        if (is_file($tmpImg)) {
+            @unlink($tmpImg);
+        }
+    }
+});
+
 // 12. Pengguna selain Admin tidak dapat mengakses halaman administrasi secara langsung
 runAdminTest('12. Non-Admin (Tamu, Siswa, Guru, Wakasek, Kepsek) ditolak mengakses /admin*', function () use ($kernel, $app, $siswa, $guru, $wakasek, $kepsek) {
     // Guest -> 302 ke /login-guru

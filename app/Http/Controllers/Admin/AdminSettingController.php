@@ -18,20 +18,14 @@ class AdminSettingController extends Controller
 {
     public function index(): View
     {
-        $settings = SchoolSetting::whereIn('key', ['school.name', 'school.address', 'school.logo_path'])
-            ->get()
-            ->keyBy('key');
-
-        $schoolName = $this->unwrapSetting($settings->get('school.name')?->value, 'SMA Negeri Situraja');
-        $schoolAddress = $this->unwrapSetting($settings->get('school.address')?->value, 'Jl. Kaum No. 14 Situraja, Sumedang 45371, Jawa Barat');
-        $schoolLogo = $this->unwrapSetting($settings->get('school.logo_path')?->value, 'assets/images/logo-sma-situraja.png');
-
+        $profile = SchoolSetting::schoolProfile();
         $academicYears = AcademicYear::orderByDesc('is_active')->orderByDesc('starts_on')->get();
 
         return view('admin.settings', [
-            'schoolName' => $schoolName,
-            'schoolAddress' => $schoolAddress,
-            'schoolLogo' => $schoolLogo,
+            'schoolName' => $profile['name'],
+            'schoolAddress' => $profile['address'],
+            'schoolLogo' => $profile['logo_path'],
+            'schoolLogoUrl' => $profile['logo_url'],
             'academicYears' => $academicYears,
             'adminUser' => Auth::user(),
         ]);
@@ -59,8 +53,13 @@ class AdminSettingController extends Controller
 
             if ($request->hasFile('school_logo')) {
                 $file = $request->file('school_logo');
-                $filename = 'logo-school-' . time() . '.' . $file->getClientOriginalExtension();
-                $file->move(public_path('assets/images'), $filename);
+                $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+                $filename = 'logo-school-' . time() . '.' . $ext;
+                $targetDir = public_path('assets/images');
+                if (!is_dir($targetDir)) {
+                    mkdir($targetDir, 0755, true);
+                }
+                $file->move($targetDir, $filename);
                 SchoolSetting::updateOrCreate(
                     ['key' => 'school.logo_path'],
                     ['value' => 'assets/images/' . $filename, 'description' => 'Path logo sekolah', 'updated_by' => Auth::id()]
@@ -74,6 +73,8 @@ class AdminSettingController extends Controller
 
             ActivityLog::record('admin.settings.school_updated', Auth::id(), null, ['school_name' => $validated['school_name']]);
         });
+
+        SchoolSetting::clearSchoolProfileCache();
 
         return redirect()->route('admin.settings.index')->with('status', 'Pengaturan informasi sekolah dan tahun ajaran aktif berhasil disimpan.');
     }

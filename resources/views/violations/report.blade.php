@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Laporan Pelanggaran Siswa — EDUKARA SMAN Situraja')
+@section('title', 'Laporan Pelanggaran Siswa — EDUKARA ' . $schoolName)
 @section('body-class', 'dashboard-body')
 
 @push('styles')

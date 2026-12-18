@@ -208,8 +208,9 @@ runScenario('6. Login Berhasil Siswa Aktif & Verifikasi Data Dashboard', functio
     if (!str_contains($html, 'Kelas: <strong>X-1</strong>')) {
         throw new Exception("Kelas 'X-1' tidak ditemukan di HTML dashboard.");
     }
-    if (!str_contains($html, 'JL. KAUM NO. 14 SITURAJA - SUMEDANG 45371') || !str_contains($html, 'kirimPresensiSiswa')) {
-        throw new Exception("Modal Absensi GPS & lokasi SMAN Situraja tidak ditemukan di HTML dashboard.");
+    $expectedSchoolAddress = \App\Models\SchoolSetting::schoolProfile()['address'];
+    if (!str_contains($html, $expectedSchoolAddress) || !str_contains($html, 'kirimPresensiSiswa')) {
+        throw new Exception("Modal Absensi GPS & lokasi sekolah tidak ditemukan di HTML dashboard.");
     }
     
     return "Siswa 'Fitri Gunawan' berhasil login, masuk dashboard dengan NIS 9926001, Kelas X-1, dan modal absensi GPS SMAN Situraja.";

@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Models\SchoolSetting;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +21,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        View::composer('*', function ($view): void {
+            $profile = SchoolSetting::schoolProfile();
+            $view->with([
+                'schoolProfile' => $profile,
+                'schoolName' => $profile['name'],
+                'schoolAddress' => $profile['address'],
+                'schoolLogo' => $profile['logo_path'],
+                'schoolLogoUrl' => $profile['logo_url'],
+            ]);
+        });
     }
 }

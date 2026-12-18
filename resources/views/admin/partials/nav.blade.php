@@ -1,9 +1,5 @@
 @php
   $authUser = Auth::user();
-  $schoolName = \App\Models\SchoolSetting::where('key', 'school.name')->value('value');
-  $schoolName = is_string($schoolName) ? trim($schoolName, '"') : 'SMA Negeri Situraja';
-  $schoolLogo = \App\Models\SchoolSetting::where('key', 'school.logo_path')->value('value');
-  $schoolLogo = is_string($schoolLogo) && trim($schoolLogo, '"') !== '' ? trim($schoolLogo, '"') : 'assets/images/logo-sma-situraja.png';
 @endphp
 
 <!-- ============ HEADER NAVBAR ADMINISTRATOR EDUKARA ============ -->
@@ -11,7 +7,7 @@
   <div class="dashboard-header-inner">
     <div class="header-brand">
       <a href="{{ route('admin.dashboard') }}" class="brand-link" title="Dashboard Administrasi EDUKARA">
-        <img src="{{ asset($schoolLogo) }}"
+        <img src="{{ $schoolLogoUrl }}"
              alt="Logo {{ $schoolName }}"
              class="brand-logo"
              width="40"

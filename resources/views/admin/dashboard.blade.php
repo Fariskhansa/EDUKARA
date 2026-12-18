@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Dashboard Admin — EDUKARA SMAN Situraja')
+@section('title', 'Dashboard Admin — EDUKARA ' . $schoolName)
 @section('body-class', 'dashboard-body')
 
 @push('styles')
@@ -188,7 +188,7 @@
 
   <footer class="dashboard-footer">
     <div class="container footer-content">
-      <p>&copy; 2026 EDUKARA &mdash; Administrasi Sistem SMA Negeri Situraja</p>
+      <p>&copy; 2026 EDUKARA &mdash; Administrasi Sistem {{ $schoolName }}</p>
       <p class="footer-motto-small">"Kawignyan Askaraning Tyas"</p>
     </div>
   </footer>

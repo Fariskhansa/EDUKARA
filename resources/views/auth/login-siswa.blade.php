@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Masuk Siswa — EDUKARA SMAN Situraja')
+@section('title', 'Masuk Siswa — EDUKARA ' . $schoolName)
 @section('body-class', 'login-body')
 
 @push('styles')
@@ -22,15 +22,15 @@
 
     <!-- Header Identitas -->
     <div class="login-header">
-      <a href="{{ route('home') }}" class="login-logo-link" title="Beranda EDUKARA SMA Negeri Situraja">
-        <img src="{{ asset('assets/images/logo-sma-situraja.png') }}"
-             alt="Logo SMA Negeri Situraja"
+      <a href="{{ route('home') }}" class="login-logo-link" title="Beranda EDUKARA {{ $schoolName }}">
+        <img src="{{ $schoolLogoUrl }}"
+             alt="Logo {{ $schoolName }}"
              class="login-logo"
              width="64"
              height="64">
       </a>
       <h1 class="login-title">EDUKARA</h1>
-      <p class="login-subtitle">Portal Siswa — SI Kesiswaan SMAN Situraja</p>
+      <p class="login-subtitle">Portal Siswa — SI Kesiswaan {{ $schoolName }}</p>
     </div>
 
     <!-- Alert Status Berhasil / Notifikasi Umum -->
@@ -100,13 +100,13 @@
     <!-- Informasi Catatan Keamanan Siswa -->
     <div class="login-info-box">
       <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-      <p>Login ini diperuntukkan khusus bagi siswa terdaftar aktif SMAN Situraja. Jika Anda mengalami kendala NIS tidak ditemukan, silakan hubungi wali kelas atau bagian Tata Usaha sekolah.</p>
+      <p>Login ini diperuntukkan khusus bagi siswa terdaftar aktif {{ $schoolName }}. Jika Anda mengalami kendala NIS tidak ditemukan, silakan hubungi wali kelas atau bagian Tata Usaha sekolah.</p>
     </div>
 
     <!-- Footer Kartu -->
     <div class="login-footer">
       <p class="motto-text">"Kawignyan Askaraning Tyas"</p>
-      <p class="copyright-text">&copy; 2026 EDUKARA — SMA Negeri Situraja</p>
+      <p class="copyright-text">&copy; 2026 EDUKARA — {{ $schoolName }}</p>
     </div>
 
   </div>

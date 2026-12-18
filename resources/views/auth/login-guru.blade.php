@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Login Guru — EDUKARA SMAN Situraja')
+@section('title', 'Login Guru — EDUKARA ' . $schoolName)
 @section('body-class', 'login-body')
 
 @push('styles')
@@ -22,15 +22,15 @@
 
     <!-- Header Identitas -->
     <div class="login-header">
-      <a href="{{ route('home') }}" class="login-logo-link" title="Beranda EDUKARA SMA Negeri Situraja">
-        <img src="{{ asset('assets/images/logo-sma-situraja.png') }}"
-             alt="Logo SMA Negeri Situraja"
+      <a href="{{ route('home') }}" class="login-logo-link" title="Beranda EDUKARA {{ $schoolName }}">
+        <img src="{{ $schoolLogoUrl }}"
+             alt="Logo {{ $schoolName }}"
              class="login-logo"
              width="64"
              height="64">
       </a>
       <h1 class="login-title">EDUKARA</h1>
-      <p class="login-subtitle">Portal Guru &amp; Wali Kelas — SMAN Situraja</p>
+      <p class="login-subtitle">Portal Guru &amp; Wali Kelas — {{ $schoolName }}</p>
     </div>
 
     <!-- Alert Status Berhasil / Notifikasi Umum -->
@@ -81,7 +81,7 @@
             @error('nip') aria-invalid="true" aria-describedby="nipError" @enderror
           >
         </div>
-        <span class="form-hint">Masukkan 18 digit NIP guru terdaftar di SMAN Situraja.</span>
+        <span class="form-hint">Masukkan 18 digit NIP guru terdaftar di {{ $schoolName }}.</span>
         @error('nip')
           <span class="error-message" id="nipError" role="alert">{{ $message }}</span>
         @enderror
@@ -126,13 +126,13 @@
     <!-- Informasi Catatan Keamanan Guru -->
     <div class="login-info-box">
       <i class="fa-solid fa-chalkboard-user" aria-hidden="true"></i>
-      <p>Portal ini khusus bagi Pendidik &amp; Wali Kelas SMAN Situraja untuk melakukan Pemeriksaan Kehadiran Siswa dan Export Rekapitulasi Bulanan lintas kelas.</p>
+      <p>Portal ini khusus bagi Pendidik &amp; Wali Kelas {{ $schoolName }} untuk melakukan Pemeriksaan Kehadiran Siswa dan Export Rekapitulasi Bulanan lintas kelas.</p>
     </div>
 
     <!-- Footer Kartu -->
     <div class="login-footer">
       <p class="motto-text">"Kawignyan Askaraning Tyas"</p>
-      <p class="copyright-text">&copy; 2026 EDUKARA — SMA Negeri Situraja</p>
+      <p class="copyright-text">&copy; 2026 EDUKARA — {{ $schoolName }}</p>
     </div>
 
   </div>

@@ -36,7 +36,7 @@
           <form action="{{ route('admin.settings.school.update') }}" method="POST" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:14px;">
             @csrf @method('PUT')
             <div style="display:flex;align-items:center;gap:12px;">
-              <img src="{{ asset($schoolLogo) }}" alt="Logo Sekolah" width="56" height="56" style="object-fit:contain;border:1px solid #e2e8f0;border-radius:10px;padding:4px;">
+              <img src="{{ $schoolLogoUrl }}" alt="Logo {{ $schoolName }}" width="56" height="56" style="object-fit:contain;border:1px solid #e2e8f0;border-radius:10px;padding:4px;">
               <div class="v-field" style="flex:1;">
                 <label class="v-label">Ganti Logo Sekolah (PNG/JPG, maks 2MB)</label>
                 <input type="file" name="school_logo" class="v-input" accept="image/*">

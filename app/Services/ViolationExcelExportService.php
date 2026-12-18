@@ -85,12 +85,13 @@ class ViolationExcelExportService
         $periodLabel = $this->formatPeriodLabel($startDate, $endDate);
         $classLabel = $schoolClass ? "Kelas {$schoolClass->name}" : 'Semua Kelas';
         $printedAt = Carbon::now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB';
+        $upperSchoolName = mb_strtoupper(\App\Models\SchoolSetting::schoolProfile()['name']);
 
         // --- Build Sheet 1: Laporan Pelanggaran ---
         $sheet1Rows = [];
         $sheet1Rows[] = [
             'style' => 2,
-            'cells' => ['LAPORAN PELANGGARAN SISWA — EDUKARA SMA NEGERI SITURAJA'],
+            'cells' => ["LAPORAN PELANGGARAN SISWA — EDUKARA {$upperSchoolName}"],
         ];
         $sheet1Rows[] = [
             'style' => 0,
@@ -167,7 +168,7 @@ class ViolationExcelExportService
         $sheet2Rows = [];
         $sheet2Rows[] = [
             'style' => 2,
-            'cells' => ['REKAPITULASI AKUMULASI POIN SISWA — EDUKARA SMAN SITURAJA'],
+            'cells' => ["REKAPITULASI AKUMULASI POIN SISWA — EDUKARA {$upperSchoolName}"],
         ];
         $sheet2Rows[] = [
             'style' => 0,

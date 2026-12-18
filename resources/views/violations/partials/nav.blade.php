@@ -12,15 +12,15 @@
 <header class="dashboard-header">
   <div class="dashboard-header-inner">
     <div class="header-brand">
-      <a href="{{ route('home') }}" class="brand-link" title="Beranda EDUKARA SMA Negeri Situraja">
-        <img src="{{ asset('assets/images/logo-sma-situraja.png') }}"
-             alt="Logo SMAN Situraja"
+      <a href="{{ route('home') }}" class="brand-link" title="Beranda EDUKARA {{ $schoolName }}">
+        <img src="{{ $schoolLogoUrl }}"
+             alt="Logo {{ $schoolName }}"
              class="brand-logo"
              width="40"
              height="40">
         <div class="brand-info">
           <span class="brand-title">EDUKARA</span>
-          <span class="brand-tag">Modul Kesiswaan &amp; Pelanggaran &bull; SMAN Situraja</span>
+          <span class="brand-tag">Modul Kesiswaan &amp; Pelanggaran &bull; {{ $schoolName }}</span>
         </div>
       </a>
     </div>
