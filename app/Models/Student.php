@@ -52,6 +52,20 @@ class Student extends Model
             ->withTimestamps();
     }
 
+    /**
+     * Memeriksa apakah siswa memiliki minimal satu akun Orang Tua/Wali aktif yang terhubung.
+     */
+    public function hasActiveGuardian(): bool
+    {
+        return $this->guardians()
+            ->where('guardians.is_active', true)
+            ->where(function ($query) {
+                $query->whereNull('guardians.user_id')
+                    ->orWhereHas('user', fn ($u) => $u->where('is_active', true));
+            })
+            ->exists();
+    }
+
     public function submissions(): HasMany
     {
         return $this->hasMany(AttendanceSubmission::class);

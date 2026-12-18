@@ -293,6 +293,98 @@ runParentTest('13. Rate limiting memblokir percobaan login berulang (>5x/menit)'
     return 'Percobaan ke-6 diblokir sementara oleh RateLimiter dengan pesan aman.';
 });
 
+// 14. Siswa tanpa akun Orang Tua aktif (belum terhubung / nonaktif) ditolak login & sesi langsung dicabut
+runParentTest('14. Login Orang Tua wajib terhubung dengan akun Orang Tua aktif', function () use ($kernel, $app) {
+    $nisTest = '9988776';
+    $tempUserStudent = null;
+    $tempStudent = null;
+    $tempUserGuardian = null;
+    $tempGuardian = null;
+
+    try {
+        $tempUserStudent = \App\Models\User::create([
+            'name' => 'Siswa Uji Tanpa Wali',
+            'username' => $nisTest,
+            'password' => null,
+            'is_active' => true,
+        ]);
+        $tempStudent = \App\Models\Student::create([
+            'user_id' => $tempUserStudent->id,
+            'nis' => $nisTest,
+            'full_name' => 'Siswa Uji Tanpa Wali',
+            'gender' => 'L',
+            'status' => 'aktif',
+        ]);
+
+        // 1) Siswa tanpa akun Orang Tua -> harus ditolak
+        RateLimiter::clear('parent-login:127.0.0.1');
+        $s1 = newStartedSession($app);
+        $rNoGuardian = sendReq($kernel, $s1, 'POST', '/login-orang-tua', ['nis' => $nisTest]);
+        if ($rNoGuardian->getStatusCode() !== 302 || !empty($s1->get('parent_portal'))) {
+            throw new Exception('Siswa tanpa akun Orang Tua seharusnya ditolak login!');
+        }
+
+        // 2) Hubungkan dengan akun Orang Tua NONAKTIF -> tetap harus ditolak
+        $tempUserGuardian = \App\Models\User::create([
+            'name' => 'Wali Uji Portal',
+            'username' => 'ortu_uji_9988776',
+            'email' => 'ortu_uji_9988776@test.local',
+            'password' => \Illuminate\Support\Facades\Hash::make('situraja123'),
+            'is_active' => false,
+        ]);
+        $tempGuardian = \App\Models\Guardian::create([
+            'user_id' => $tempUserGuardian->id,
+            'full_name' => 'Wali Uji Portal',
+            'phone' => '081200000001',
+            'email' => 'ortu_uji_9988776@test.local',
+            'is_active' => true,
+        ]);
+        $tempGuardian->students()->attach($tempStudent->id, [
+            'relationship' => 'ayah',
+            'is_primary_contact' => true,
+            'verification_status' => 'verified',
+        ]);
+
+        RateLimiter::clear('parent-login:127.0.0.1');
+        $s2 = newStartedSession($app);
+        $rInactive = sendReq($kernel, $s2, 'POST', '/login-orang-tua', ['nis' => $nisTest]);
+        if ($rInactive->getStatusCode() !== 302 || !empty($s2->get('parent_portal'))) {
+            throw new Exception('Siswa dengan akun Orang Tua nonaktif seharusnya ditolak login!');
+        }
+
+        // 3) Aktifkan akun Orang Tua -> login berhasil & bisa buka Dashboard Orang Tua
+        $tempUserGuardian->update(['is_active' => true]);
+        RateLimiter::clear('parent-login:127.0.0.1');
+        $s3 = newStartedSession($app);
+        $rActive = sendReq($kernel, $s3, 'POST', '/login-orang-tua', ['nis' => $nisTest]);
+        if ($rActive->getStatusCode() !== 302 || !str_contains((string) $rActive->headers->get('Location'), 'dashboard-orang-tua')) {
+            throw new Exception('Siswa dengan akun Orang Tua aktif seharusnya berhasil login!');
+        }
+        $rDash = sendReq($kernel, $s3, 'GET', '/dashboard-orang-tua');
+        if ($rDash->getStatusCode() !== 200 || !str_contains($rDash->getContent(), 'Wali Uji Portal')) {
+            throw new Exception('Dashboard Orang Tua gagal menampilkan nama wali aktif.');
+        }
+
+        // 4) Putus hubungan Orang Tua saat sedang login -> sesi langsung dicabut (302 ke /login-orang-tua)
+        $tempGuardian->students()->detach($tempStudent->id);
+        $rRevoked = sendReq($kernel, $s3, 'GET', '/dashboard-orang-tua');
+        if ($rRevoked->getStatusCode() !== 302 || !str_contains((string) $rRevoked->headers->get('Location'), 'login-orang-tua')) {
+            throw new Exception('Sesi seharusnya langsung dicabut setelah hubungan Orang Tua diputus.');
+        }
+
+        return 'Siswa tanpa Orang Tua/nonaktif ditolak, login berhasil setelah dihubungkan ke Orang Tua aktif, dan sesi dicabut otomatis saat hubungan diputus.';
+    } finally {
+        RateLimiter::clear('parent-login:127.0.0.1');
+        if ($tempGuardian && $tempStudent) {
+            $tempGuardian->students()->detach($tempStudent->id);
+        }
+        $tempGuardian?->delete();
+        $tempUserGuardian?->forceDelete();
+        $tempStudent?->forceDelete();
+        $tempUserStudent?->forceDelete();
+    }
+});
+
 echo "\n====================================================================\n";
 $passCount = count(array_filter($results, fn ($r) => $r['status'] === 'PASS'));
 $totalCount = count($results);

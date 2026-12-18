@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
+use App\Models\SchoolSetting;
 use App\Models\Student;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class ParentAuthController extends Controller
                 ->where('status', 'aktif')
                 ->first();
 
-            if ($activeStudent) {
+            if ($activeStudent && $activeStudent->hasActiveGuardian()) {
                 return redirect()->route('parent.dashboard');
             }
 
@@ -84,13 +85,33 @@ class ParentAuthController extends Controller
                 ]);
         }
 
+        $schoolName = SchoolSetting::schoolProfile()['name'];
+
         if ($student->status !== 'aktif') {
             RateLimiter::hit($throttleKey, 60);
 
             return back()
                 ->withInput($request->only('nis'))
                 ->withErrors([
-                    'nis' => 'Status kesiswaan siswa tidak aktif (' . ucfirst($student->status) . '). Silakan hubungi pihak SMAN Situraja.',
+                    'nis' => 'Status kesiswaan siswa tidak aktif (' . ucfirst($student->status) . '). Silakan hubungi pihak ' . $schoolName . '.',
+                ]);
+        }
+
+        if (!$student->hasActiveGuardian()) {
+            RateLimiter::hit($throttleKey, 60);
+
+            if (class_exists(ActivityLog::class)) {
+                ActivityLog::record('auth.parent_login.failed', null, $student, [
+                    'nis' => $nis,
+                    'reason' => 'Akun orang tua belum terdaftar atau nonaktif',
+                    'ip' => $request->ip(),
+                ]);
+            }
+
+            return back()
+                ->withInput($request->only('nis'))
+                ->withErrors([
+                    'nis' => 'Akun Orang Tua untuk siswa ini belum terdaftar atau sedang dinonaktifkan. Silakan hubungi pihak ' . $schoolName . '.',
                 ]);
         }
 

@@ -30,17 +30,21 @@ class EnsureParentAuthenticated
             ->where('status', 'aktif')
             ->first();
 
-        if (!$student) {
+        if (!$student || !$student->hasActiveGuardian()) {
             $request->session()->forget('parent_portal');
+
+            $msg = !$student
+                ? 'Sesi berakhir atau status kesiswaan siswa tidak aktif.'
+                : 'Akses Portal Orang Tua berakhir karena akun Orang Tua belum terhubung atau dinonaktifkan.';
 
             if ($request->expectsJson()) {
                 return response()->json([
-                    'message' => 'Sesi berakhir atau data kesiswaan anak sudah tidak aktif.',
+                    'message' => $msg,
                 ], 401);
             }
 
             return redirect()->route('parent.login')
-                ->withErrors(['nis' => 'Sesi berakhir atau status kesiswaan siswa tidak aktif.']);
+                ->withErrors(['nis' => $msg]);
         }
 
         // Menyematkan objek Student tervalidasi pada request agar tidak bergantung pada parameter URL

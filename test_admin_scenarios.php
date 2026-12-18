@@ -335,9 +335,9 @@ runAdminTest('10. Admin melihat halaman Role & Hak Akses RBAC dan Pengaturan Sis
 
 // 11. Perubahan Pengaturan Sekolah (Nama, Alamat, Logo) sinkron di seluruh halaman aplikasi
 runAdminTest('11. Perubahan Pengaturan Sekolah (Nama, Alamat, Logo) tampil di seluruh halaman', function () use ($kernel, $app, $admin, $siswa, $guru) {
-    $origName = SchoolSetting::where('key', 'school.name')->value('value');
-    $origAddr = SchoolSetting::where('key', 'school.address')->value('value');
-    $origLogo = SchoolSetting::where('key', 'school.logo_path')->value('value');
+    $origName = SchoolSetting::get('school.name');
+    $origAddr = SchoolSetting::get('school.address');
+    $origLogo = SchoolSetting::get('school.logo_path');
     $uploadedPath = null;
     $tmpImg = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'edukara_test_logo_' . uniqid() . '.png';
 
@@ -421,13 +421,13 @@ runAdminTest('11. Perubahan Pengaturan Sekolah (Nama, Alamat, Logo) tampil di se
         return 'Nama, Alamat, dan Logo baru sinkron di Landing Page, Login (Siswa/Guru/Ortu), Dashboard Siswa/Guru/Ortu, Pelanggaran, dan Admin.';
     } finally {
         if ($origName !== null) {
-            SchoolSetting::where('key', 'school.name')->update(['value' => $origName]);
+            SchoolSetting::set('school.name', $origName);
         }
         if ($origAddr !== null) {
-            SchoolSetting::where('key', 'school.address')->update(['value' => $origAddr]);
+            SchoolSetting::set('school.address', $origAddr);
         }
         if ($origLogo !== null) {
-            SchoolSetting::where('key', 'school.logo_path')->update(['value' => $origLogo]);
+            SchoolSetting::set('school.logo_path', $origLogo);
         } else {
             SchoolSetting::where('key', 'school.logo_path')->delete();
         }

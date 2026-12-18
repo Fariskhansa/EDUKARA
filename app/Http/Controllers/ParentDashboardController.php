@@ -46,6 +46,11 @@ class ParentDashboardController extends Controller
         $enrollment = $student->currentEnrollment();
         $currentClass = $enrollment?->schoolClass?->load(['academicYear', 'homeroomTeacher']);
         $primaryGuardian = $student->guardians()
+            ->where('guardians.is_active', true)
+            ->where(function ($query) {
+                $query->whereNull('guardians.user_id')
+                    ->orWhereHas('user', fn ($u) => $u->where('is_active', true));
+            })
             ->orderByDesc('guardian_student.is_primary_contact')
             ->first();
 
