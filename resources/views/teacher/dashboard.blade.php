@@ -601,11 +601,11 @@
                           <td>
                             <select name="students[{{ $st->id }}][attendance_type]" class="t-select" style="padding:7px 10px;font-size:0.825rem;font-weight:700;">
                               <option value="belum" {{ $eff === 'belum' ? 'selected' : '' }}>-- Belum Tercatat --</option>
-                              <option value="hadir" {{ $eff === 'hadir' ? 'selected' : '' }}>✓ Hadir (Tepat Waktu)</option>
-                              <option value="terlambat" {{ $eff === 'terlambat' ? 'selected' : '' }}>⏰ Terlambat (&gt; 06.30)</option>
-                              <option value="izin" {{ $eff === 'izin' ? 'selected' : '' }}>📩 Izin</option>
-                              <option value="sakit" {{ $eff === 'sakit' ? 'selected' : '' }}>🏥 Sakit</option>
-                              <option value="alpa" {{ $eff === 'alpa' ? 'selected' : '' }}>✖ Alpa</option>
+                              <option value="hadir" {{ $eff === 'hadir' ? 'selected' : '' }}>Hadir (Tepat Waktu)</option>
+                              <option value="terlambat" {{ $eff === 'terlambat' ? 'selected' : '' }}>Terlambat (&gt; 06.30)</option>
+                              <option value="izin" {{ $eff === 'izin' ? 'selected' : '' }}>Izin</option>
+                              <option value="sakit" {{ $eff === 'sakit' ? 'selected' : '' }}>Sakit</option>
+                              <option value="alpa" {{ $eff === 'alpa' ? 'selected' : '' }}>Alpa</option>
                             </select>
                           </td>
                           <td>
