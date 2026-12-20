@@ -2,186 +2,173 @@
 
 > *"Kawignyan Askaraning Tyas"* (Pengetahuan adalah Cahaya Jiwa)
 
-**EDUKARA** adalah aplikasi web Sistem Informasi Kesiswaan berbasis Laravel untuk **SMA Negeri Situraja** yang mengintegrasikan presensi kehadiran siswa berbasis validasi GPS & waktu server, pengajuan izin/sakit/dispensasi, pemeriksaan kehadiran & ekspor rekap bulanan oleh wali kelas, pengelolaan & analitik poin pelanggaran siswa, serta portal pemantauan khusus Orang Tua/Wali dalam satu platform terpadu.
+**EDUKARA** adalah aplikasi web Sistem Informasi Kesiswaan berbasis Laravel untuk **SMA Negeri Situraja** yang mengintegrasikan presensi kehadiran siswa berbasis validasi GPS & waktu server, pengajuan izin/sakit/dispensasi, pemeriksaan kehadiran & ekspor rekap bulanan oleh wali kelas, pengelolaan & analitik poin pelanggaran siswa, portal pemantauan Orang Tua/Wali, serta dashboard administrasi sistem terpusat dalam satu platform.
 
 ---
 
 ## Daftar Isi
 
-1. [Deskripsi & Fitur Utama](#1-deskripsi--fitur-utama)
-2. [Alur Fitur Utama Sistem](#2-alur-fitur-utama-sistem)
-3. [Teknologi yang Digunakan](#3-teknologi-yang-digunakan)
-4. [Cara Instalasi & Menjalankan Aplikasi](#4-cara-instalasi--menjalankan-aplikasi)
-5. [Daftar Akun Uji Coba (Demo Credentials)](#5-daftar-akun-uji-coba-demo-credentials)
-6. [Menjalankan Pengujian Otomatis (Testing)](#6-menjalankan-pengujian-otomatis-testing)
+1. [Fitur Utama](#1-fitur-utama)
+2. [Peran Pengguna & Hak Akses (RBAC)](#2-peran-pengguna--hak-akses-rbac)
+3. [Alur Kerja Sistem](#3-alur-kerja-sistem)
+4. [Teknologi yang Digunakan](#4-teknologi-yang-digunakan)
+5. [Panduan Instalasi Lokal](#5-panduan-instalasi-lokal)
+6. [Keamanan & Praktik Terbaik Deployment](#6-keamanan--praktik-terbaik-deployment)
+7. [Pengujian Otomatis](#7-pengujian-otomatis)
 
 ---
 
-## 1. Deskripsi & Fitur Utama
+## 1. Fitur Utama
 
 ### A. Halaman Publik (Landing Page)
-- Menampilkan identitas **EDUKARA — SMAN Situraja**, profil layanan untuk sekolah, guru, dan orang tua, serta informasi kontak sekolah.
-- Menyediakan navigasi langsung menuju **Login Siswa** (`/login-siswa`), **Login Orang Tua** (`/login-orang-tua`), dan **Login Guru** (`/login-guru`).
+- Menampilkan identitas sekolah (nama, logo, dan alamat yang tersinkronisasi otomatis dari Pengaturan Sekolah), ringkasan layanan untuk sekolah, guru, dan orang tua, serta kontak resmi.
+- Navigasi langsung menuju portal **Login Siswa**, **Login Orang Tua**, dan **Login Guru**.
 
-### B. Portal & Action-First Dashboard Siswa
-- **Login Khusus NIS (`/login-siswa`):** Siswa masuk menggunakan **Nomor Induk Siswa (NIS)** aktif, dilengkapi proteksi *rate-limiting* (maksimal 5 percobaan/menit per IP), validasi status keaktifan siswa, dan regenerasi sesi.
-- **Action-First Dashboard (`/dashboard-siswa`):** Mengutamakan kartu aksi presensi harian di bagian paling atas (*Hero Card*) agar siswa langsung fokus mencatat kehadiran saat masuk.
+### B. Portal & Dashboard Siswa
+- **Login Berbasis NIS:** Siswa masuk menggunakan Nomor Induk Siswa (NIS) aktif dengan proteksi CSRF, *rate-limiting*, validasi status keaktifan siswa, dan regenerasi sesi.
+- **Action-First Dashboard:** Kartu status dan aksi presensi harian ditampilkan paling atas agar siswa dapat langsung mencatat kehadiran.
 - **Presensi Berbasis Validasi GPS & Waktu Server:**
-  - Titik Lokasi Acuan: **SMAN SITURAJA** — *JL. KAUM NO. 14 SITURAJA - SUMEDANG 45371, Situraja, Kec. Situraja, Kab. Sumedang, Jawa Barat, 45371* (Koordinat: `-6.8409, 108.0172`, Radius Maksimal: `100 meter`).
-  - Batas Waktu Kehadiran: **06.30 WIB** berdasarkan waktu resmi server (`Asia/Jakarta`).
-- **Akses Cepat Fitur Siswa:**
-  - **Riwayat Kehadiran:** Memantau riwayat presensi beserta status ketepatan waktu.
-  - **Catatan Pelanggaran:** Memantau histori kedisiplinan dan total akumulasi poin pelanggaran.
-  - **Pengajuan Izin / Sakit / Dispensasi Lomba:** Mengajukan izin atau sakit (tanggal & alasan), serta pengajuan **Dispensasi Lomba** yang dilengkapi unggah file surat dispensasi resmi.
+  - Validasi jarak perangkat menggunakan rumus *Haversine* terhadap titik lokasi sekolah (radius aktif **100 meter**).
+  - Penentuan status kehadiran menggunakan waktu resmi server (`Asia/Jakarta`) dengan batas tepat waktu **06.30 WIB**.
+- **Layanan Mandiri Siswa:**
+  - **Riwayat Kehadiran:** Melihat rekap presensi dan status ketepatan waktu.
+  - **Catatan Pelanggaran:** Memantau riwayat pelanggaran dan total akumulasi poin.
+  - **Pengajuan Izin / Sakit / Dispensasi Lomba:** Pengajuan izin atau sakit (tanggal & alasan) serta pengajuan dispensasi lomba disertai unggah dokumen surat dispensasi.
 
-### C. Portal & Dashboard Guru / Wali Kelas / Staf Kesiswaan
-- **Login Guru & Staf (`/login-guru`):** Autentikasi menggunakan **NIP** (atau username bagi Admin Sistem) dan **Password** dengan Role-Based Access Control (RBAC).
-- **Pemeriksaan Wali Kelas & Export Excel Bulanan (`/dashboard-guru`):**
-  - Rekap kehadiran dikelompokkan per kartu kelas (`X-1`, `X-2`, `XI-1`, `XI-2`, `XII-1`, `XII-2`).
-  - Pemilih tanggal pemeriksaan, koreksi status kehadiran & catatan wali kelas, tampilan tautan surat dispensasi siswa, serta fitur **Export ke Excel (`.xlsx`)** rekap kehadiran bulanan lengkap dengan pembagian minggu otomatis dan ringkasan (*Total Hadir, Sakit, Izin, Alpha*).
-- **Modul Pelanggaran Siswa (Terintegrasi Langsung di `/dashboard-guru` & Halaman Khusus `/pelanggaran*`):**
-  - **Data & Pencatatan Pelanggaran (`/pelanggaran`):** Pencarian siswa cepat (auto-fill *read-only* NIS, Kelas, dan akumulasi poin), pemilihan jenis pelanggaran dengan bobot poin otomatis dari server (anti-manipulasi), penyimpanan transaksional, detail kronologi, edit catatan, filter tanggal/kelas, dan pagination.
-  - **Manajemen Jenis Pelanggaran (`/pelanggaran/jenis` — Khusus Wakasek Kesiswaan):** Kelola master tata tertib sekolah (tambah, ubah nama/deskripsi/bobot poin, hapus bila belum terpakai, atau nonaktifkan secara aman tanpa merusak snapshot histori poin siswa).
-  - **Laporan Pelanggaran & Ekspor Excel (`/pelanggaran/laporan` & `/pelanggaran/laporan/export` — FR-16 & FR-17):** Filter berdasarkan rentang tanggal & kelas, 4 kartu ringkasan, tabel laporan 9 kolom, tabel rekap akumulasi poin per siswa, serta unduh laporan **Excel (`.xlsx`)** multi-sheet.
-  - **Dashboard Analitik Pelanggaran (`/pelanggaran/dashboard` — FR-18):** 4 kartu statistik dan 4 visualisasi grafik **Chart.js** berbasis data aktual MySQL (tren periode, jenis pelanggaran tersering, akumulasi poin per kelas, dan sebaran siswa per rentang poin).
+### C. Portal & Dashboard Guru, Wali Kelas, & Staf Kesiswaan
+- **Pemeriksaan Kehadiran Per Kelas & Ekspor Bulanan:**
+  - Rekap kehadiran dikelompokkan per kelas aktif dengan pemilih tanggal, koreksi status kehadiran, catatan pemeriksaan, serta akses dokumen surat dispensasi siswa.
+  - Ekspor rekapitulasi kehadiran bulanan ke format **Excel (`.xlsx`)** lengkap dengan pembagian minggu sesuai kalender bulan terpilih dan ringkasan (*Hadir, Sakit, Izin, Alpa*).
+- **Modul Pelanggaran Siswa (Terintegrasi di Dashboard Guru & Halaman Khusus):**
+  - **Data & Pencatatan Pelanggaran:** Pencarian siswa *live autocomplete* (berdasarkan nama, NIS, atau kelas) dengan tampilan otomatis *read-only* NIS, kelas, akumulasi poin, serta bobot poin yang diambil otomatis dari ketentuan sekolah (tidak dapat dimanipulasi manual).
+  - **Manajemen Jenis Pelanggaran *(Khusus Wakasek Kesiswaan)*:** Pengelolaan master jenis pelanggaran dan bobot poin, dengan proteksi anti-hapus untuk jenis yang sudah pernah digunakan pada histori pelanggaran (menggunakan mekanisme nonaktif aman).
+  - **Laporan & Ekspor Excel (`.xlsx`):** Filter periode tanggal dan kelas, kartu ringkasan, tabel laporan 9 kolom, rekap akumulasi poin per siswa, serta ekspor multi-sheet yang identik dengan filter aktif.
+  - **Dashboard Analitik Pelanggaran:** Kartu statistik dan 4 visualisasi grafik berbasis **Chart.js** dari data aktual (tren periode, jenis pelanggaran terbanyak, akumulasi poin per kelas, dan distribusi siswa berdasarkan rentang poin).
 
 ### D. Portal & Dashboard Orang Tua / Wali
-- **Login Orang Tua Berbasis NIS (`/login-orang-tua`):** Orang Tua masuk menggunakan satu kolom **NIS anak** yang terdaftar aktif, dilengkapi proteksi CSRF, *rate-limiting* (5 percobaan/menit), serta **isolasi session khusus (`parent_portal`)** yang terpisah secara logis dari session Siswa, Guru, maupun Admin.
-- **Dashboard Pemantauan Anak (`/dashboard-orang-tua` — Read-Only):**
-  - Menggunakan desain, tata letak, tipografi, dan komponen kartu/tabel yang selaras dengan Dashboard Guru EDUKARA (tanpa menu atau aksi tulis milik Guru/Admin).
-  - Menampilkan **Informasi Siswa** (Nama, NIS, NISN, Kelas & Program, Wali Kelas, Tahun Ajaran, Kontak Wali), **5 Kartu Statistik Presensi** (Total Kehadiran, Keterlambatan, Izin/Sakit, Ketidakhadiran/Alpa, Persentase Kehadiran), **3 Kartu Ringkasan Poin Pelanggaran**, serta **Tabel Riwayat Presensi & Riwayat Pelanggaran** lengkap dengan filter periode dan pencarian.
-  - Seluruh query dikunci ketat pada identitas siswa di session melalui middleware `parent.auth` (kebal terhadap manipulasi parameter URL).
+- **Login Khusus Orang Tua:** Masuk menggunakan NIS anak dengan syarat status siswa aktif **dan** telah terhubung dengan akun Orang Tua berstatus aktif di sistem, dilengkapi *rate-limiting* dan isolasi sesi khusus.
+- **Dashboard Pemantauan *(Read-Only)*:**
+  - Menampilkan identitas siswa, wali kelas, tahun ajaran, kontak wali terdaftar, kartu statistik kehadiran & persentase kehadiran, serta ringkasan poin pelanggaran.
+  - Dilengkapi tabel riwayat presensi dan riwayat pelanggaran dengan filter **Status Presensi**, **Jenis Pelanggaran**, dan **Rentang Tanggal**.
+  - Akses data dikunci di sisi server berdasarkan identitas siswa pada sesi (tidak dapat dimanipulasi melalui parameter URL).
+
+### E. Dashboard Administrasi Sistem (Administrator)
+- **Ringkasan Sistem:** Statistik aktual jumlah pengguna, siswa, guru, orang tua, kelas aktif, status akun, distribusi peran, serta log aktivitas administrasi terbaru.
+- **Manajemen Pengguna:** Pengelolaan akun terpusat (tambah, ubah, aktifkan/nonaktifkan, atur peran, reset kredensial, dan hapus akun secara aman dengan proteksi histori).
+- **Manajemen Data Master:** Pengelolaan **Siswa**, **Guru**, **Orang Tua & Relasi Siswa** (hubungan banyak-ke-banyak), serta **Kelas & Tahun Ajaran** lengkap dengan aksi hapus tersinkronisasi dan perlindungan integritas data.
+- **Manajemen Penugasan:** Pengaturan **Wali Kelas** dan **Guru Piket**.
+- **Role & Hak Akses (RBAC):** Pengaturan matriks izin per peran sesuai tanggung jawab masing-masing.
+- **Pengaturan Sekolah:** Pembaruan Nama Sekolah, Alamat Sekolah, Logo Sekolah, Tahun Ajaran Aktif, serta profil Administrator yang otomatis diterapkan ke seluruh halaman aplikasi.
 
 ---
 
-## 2. Alur Fitur Utama Sistem
+## 2. Peran Pengguna & Hak Akses (RBAC)
 
-### A. Alur Presensi Kehadiran Siswa
-1. **Siswa membuka menu Absensi** pada Dashboard Siswa.
-2. **Sistem mengambil koordinat GPS** dari perangkat siswa dan memvalidasi jarak ke **SMAN Situraja** (*Jl. Kaum No. 14 Situraja*).
-   - Di luar radius sekolah (`> 150 meter`) $\rightarrow$ muncul peringatan lokasi tidak valid dan absensi ditolak.
-   - Di dalam radius sekolah ($\le$ `150 meter`) $\rightarrow$ presensi divalidasi dengan waktu server (`Asia/Jakarta`).
-3. **Penentuan status kehadiran:** $\le$ `06.30 WIB` tercatat **Hadir (Tepat Waktu)**; $>$ `06.30 WIB` tercatat **Terlambat**.
-4. **Penyimpanan data:** Data presensi disimpan ke tabel `attendance_submissions`.
+| Peran | Ruang Lingkup Hak Akses |
+| :--- | :--- |
+| **Administrator Sistem** | Pengelolaan akun pengguna, data master (siswa, guru, orang tua, kelas, tahun ajaran), penugasan, role & hak akses (RBAC), log aktivitas, dan pengaturan identitas sekolah. |
+| **Wakasek Kesiswaan** | Pengelolaan master jenis pelanggaran & bobot poin, pencatatan pelanggaran, laporan, ekspor Excel, dan dashboard analitik kesiswaan. |
+| **Wakasek Kurikulum** | Pemantauan kehadiran siswa, laporan, ekspor Excel, serta dashboard analitik kesiswaan (*read-only* pelanggaran). |
+| **Kepala Sekolah** | Pemantauan kehadiran, laporan, ekspor Excel, dashboard analitik, dan log aktivitas (*read-only*). |
+| **Guru / Wali Kelas** | Pemeriksaan & koreksi presensi kelas, ekspor rekap kehadiran bulanan, pencatatan pelanggaran siswa, serta melihat laporan & ekspor. |
+| **Siswa** | Presensi kehadiran mandiri berbasis GPS, pengajuan izin/sakit/dispensasi, melihat riwayat kehadiran dan poin pelanggaran sendiri. |
+| **Orang Tua / Wali** | Pemantauan kehadiran dan catatan pelanggaran anak yang terhubung (*read-only*). |
 
-### B. Alur Pemeriksaan Wali Kelas & Export Bulanan
-> **Pilih Kartu Kelas** $\rightarrow$ **Pilih Tanggal Absensi** $\rightarrow$ **Periksa Data & Surat Dispensasi** $\rightarrow$ **Koreksi Status / Isi Catatan** $\rightarrow$ **Simpan Pemeriksaan** atau **Pilih Bulan & Export ke Excel (`.xlsx`)**.
-
-### C. Alur Pencatatan & Akumulasi Poin Pelanggaran Siswa
-> **Guru Membuka Modul Pelanggaran di Dashboard Guru** $\rightarrow$ **Cari & Pilih Siswa (NIS & Kelas Otomatis)** $\rightarrow$ **Pilih Jenis Pelanggaran (Bobot Poin Otomatis)** $\rightarrow$ **Isi Tanggal & Keterangan** $\rightarrow$ **Simpan Transaksi & Snapshot Poin** $\rightarrow$ **Akumulasi Poin, Laporan, Grafik, & Ekspor Excel Terperbarui**.
-
-### D. Alur Pemantauan Portal Orang Tua
-> **Orang Tua Membuka `/login-orang-tua`** $\rightarrow$ **Input NIS Anak** $\rightarrow$ **Session Terisolasi Dibuat (`parent.auth`)** $\rightarrow$ **Pantau Statistik & Riwayat Presensi serta Poin Pelanggaran Anak (Read-Only)** $\rightarrow$ **Logout Aman**.
+> Pengelolaan akun dan kredensial pengguna dikelola secara terpusat oleh **Administrator Sistem** sekolah. Kredensial produksi tidak disimpan di dalam repositori publik.
 
 ---
 
-## 3. Teknologi yang Digunakan
+## 3. Alur Kerja Sistem
 
-- **Backend:** PHP 8.2+ (teruji pada PHP 8.5, ekstensi `pdo_mysql`, `zip`, `mbstring`, `intl`) & Laravel Framework 13
-- **Database:** MySQL / MariaDB (XAMPP) — Database: `si_absensi_situraja`
-- **Frontend:** Laravel Blade, HTML5, CSS3 (Centralized EDUKARA Design Tokens), Vanilla JavaScript
-- **Visualisasi & Ekspor:** Chart.js 4 (analitik pelanggaran) & Native OpenXML `.xlsx` (`ZipArchive`)
-- **Ikon & Tipografi:** Font Awesome 6.5 & Google Fonts Plus Jakarta Sans
+- **Presensi Siswa:** Siswa login dengan NIS $\rightarrow$ membuka menu presensi $\rightarrow$ validasi koordinat GPS (radius $\le 100$ meter) & waktu server (`06.30 WIB`) $\rightarrow$ data kehadiran tersimpan.
+- **Pemeriksaan Wali Kelas:** Guru memilih kelas & tanggal $\rightarrow$ memeriksa kehadiran dan lampiran surat dispensasi $\rightarrow$ mengoreksi status/catatan bila perlu $\rightarrow$ menyimpan pemeriksaan atau mengekspor rekap bulanan (`.xlsx`).
+- **Pelanggaran Siswa:** Guru memilih siswa melalui pencarian *live autocomplete* $\rightarrow$ memilih jenis pelanggaran (bobot poin otomatis dari ketentuan resmi) $\rightarrow$ mengisi tanggal & kronologi $\rightarrow$ simpan $\rightarrow$ akumulasi poin, laporan, dan grafik diperbarui otomatis.
+- **Pemantauan Orang Tua:** Orang Tua login menggunakan NIS anak yang telah terhubung dengan akun Orang Tua aktif $\rightarrow$ memantau statistik & riwayat kehadiran serta pelanggaran secara *read-only*.
 
 ---
 
-## 4. Cara Instalasi & Menjalankan Aplikasi
+## 4. Teknologi yang Digunakan
+
+- **Backend:** PHP 8.2+ (ekstensi `pdo_mysql`, `zip`, `mbstring`, `intl`) & Laravel 13
+- **Database:** MySQL / MariaDB
+- **Frontend:** Laravel Blade, HTML5, CSS3, Vanilla JavaScript
+- **Visualisasi & Ekspor:** Chart.js 4 & OpenXML `.xlsx` (`ZipArchive`)
+- **Ikon & Tipografi:** Font Awesome 6.5 & Plus Jakarta Sans
+
+---
+
+## 5. Panduan Instalasi Lokal
 
 ### Prasyarat
-- **XAMPP** (PHP $\ge$ 8.2 dengan ekstensi `pdo_mysql` dan `zip` aktif, serta service MySQL/MariaDB berjalan di port `3306`)
-- **Composer**
+- PHP $\ge 8.2$ (dengan ekstensi `pdo_mysql`, `zip`, `mbstring`, `intl` aktif)
+- Composer
+- MySQL / MariaDB
 
-### Langkah 1: Masuk ke Direktori Proyek
-```powershell
-cd "c:\Users\Faris\Downloads\capstone 2.0\EDUAKRA"
-```
+### Langkah Instalasi
+1. **Clone repositori dan masuk ke folder proyek:**
+   ```bash
+   git clone <url-repositori>
+   cd <folder-proyek>
+   ```
+2. **Instal dependensi PHP:**
+   ```bash
+   composer install
+   ```
+3. **Salin file konfigurasi lingkungan dan buat application key:**
+   ```bash
+   cp .env.example .env
+   php artisan key:generate
+   ```
+4. **Sesuaikan konfigurasi database di file `.env`:**
+   ```env
+   APP_NAME=EDUKARA
+   APP_ENV=local
+   APP_DEBUG=true
+   APP_TIMEZONE=Asia/Jakarta
+   APP_URL=http://127.0.0.1:8000
 
-### Langkah 2: Instal Dependensi & Siapkan `.env` (Jika Baru Pertama Kali)
-```powershell
-composer install
-copy .env.example .env
-php artisan key:generate
-```
-
-Pastikan konfigurasi database di file `.env` sesuai dengan MySQL lokal Anda:
-```env
-APP_NAME=EDUKARA
-APP_URL=http://127.0.0.1:8000
-
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=si_absensi_situraja
-DB_USERNAME=root
-DB_PASSWORD=
-```
-
-### Langkah 3: Jalankan Migrasi & Seeder Database
-Pastikan **MySQL** pada XAMPP sudah berstatus **Running**, buat database `si_absensi_situraja`, lalu jalankan:
-```powershell
-php artisan migrate --seed
-```
-
-### Langkah 4: Jalankan Server Aplikasi
-```powershell
-php artisan serve --port=8000
-```
-
-Akses aplikasi melalui browser pada alamat berikut:
-- **Landing Page:** `http://127.0.0.1:8000/`
-- **Portal Siswa:** `http://127.0.0.1:8000/login-siswa` $\rightarrow$ `http://127.0.0.1:8000/dashboard-siswa`
-- **Portal Orang Tua:** `http://127.0.0.1:8000/login-orang-tua` $\rightarrow$ `http://127.0.0.1:8000/dashboard-orang-tua`
-- **Portal Guru & Wali Kelas:** `http://127.0.0.1:8000/login-guru` $\rightarrow$ `http://127.0.0.1:8000/dashboard-guru`
-- **Halaman Khusus Modul Pelanggaran:**
-  - Data & Pencatatan: `http://127.0.0.1:8000/pelanggaran`
-  - Laporan & Ekspor Excel: `http://127.0.0.1:8000/pelanggaran/laporan`
-  - Dashboard Analitik Pelanggaran: `http://127.0.0.1:8000/pelanggaran/dashboard`
-  - Manajemen Jenis Pelanggaran (Wakasek Kesiswaan): `http://127.0.0.1:8000/pelanggaran/jenis`
+   DB_CONNECTION=mysql
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_DATABASE=<nama_database_anda>
+   DB_USERNAME=<username_database>
+   DB_PASSWORD=<password_database>
+   ```
+5. **Jalankan migrasi database:**
+   ```bash
+   php artisan migrate
+   ```
+   *(Untuk kebutuhan pengembangan lokal dengan data contoh, jalankan `php artisan db:seed`.)*
+6. **Jalankan server pengembangan lokal:**
+   ```bash
+   php artisan serve --port=8000
+   ```
+   Akses aplikasi melalui `http://127.0.0.1:8000`.
 
 ---
 
-## 5. Daftar Akun Uji Coba (Demo Credentials)
+## 6. Keamanan & Praktik Terbaik Deployment
 
-### A. Portal Siswa (`/login-siswa`) & Portal Orang Tua (`/login-orang-tua`)
-Masuk cukup menggunakan **NIS Siswa** (tanpa password):
-
-| NIS | Nama Siswa | Kelas | Catatan Uji Coba | Status |
-| :--- | :--- | :---: | :--- | :---: |
-| `9926001` | Fitri Gunawan | X-1 | Data presensi aktif | Aktif |
-| `9926002` | Cecep Maulana | X-1 | Data presensi aktif | Aktif |
-| `9926003` | Agung Hermawan | X-1 | Memiliki catatan pelanggaran (15 poin) | Aktif |
-| `9925020` | Anisa Maulana | XI-1 | Siswa pindah *(ditolak saat login)* | Pindah |
-
-### B. Portal Guru, Wakasek, Kepala Sekolah & Admin (`/login-guru`)
-Masuk menggunakan **NIP** (atau `admin` untuk Admin Sistem) dan **Password**:
-
-| NIP / Username | Nama Lengkap | Peran & Hak Akses | Password | Status |
-| :--- | :--- | :--- | :--- | :---: |
-| `999000000000000003` | Asep Saepul Rohman, S.Pd. | Guru & Wali Kelas X-1 (Pemeriksaan Kelas, Catat/Edit Pelanggaran, Laporan & Ekspor) | `situraja123` | Aktif |
-| `999000000000000004` | Nenden Nurhayati, S.Pd. | Guru & Wali Kelas X-2 | `situraja123` | Aktif |
-| `999000000000000002` | Drs. Dadang Supriatna, M.Pd. | Wakasek (Akses Penuh Guru + **Manajemen Jenis Pelanggaran**) | `situraja123` | Aktif |
-| `999000000000000001` | Dra. Hj. Euis Kurniasih, M.Pd. | Kepala Sekolah (Pemeriksaan Kelas + **Read-Only** Laporan, Ekspor & Dashboard Pelanggaran) | `situraja123` | Aktif |
-| `admin` | Admin Sistem (Dummy) | Administrator Sistem (Akses Penuh Modul & Jenis Pelanggaran) | `admin123` | Aktif |
-| `999000000000000010` | Rina Marlina, S.Pd., Gr. | Guru Non-Aktif *(ditolak saat login)* | `situraja123` | Non-Aktif |
+- Pastikan `APP_ENV=production` dan `APP_DEBUG=false` pada server produksi.
+- Jangan pernah mengunggah file `.env`, backup database, atau kredensial akun ke repositori Git.
+- Gunakan HTTPS/SSL aktif agar fitur GPS browser dan sesi autentikasi berjalan aman.
+- Segera perbarui kata sandi akun Administrator dan staf setelah instalasi awal di server produksi.
+- Jalankan optimasi cache Laravel saat deployment (`php artisan optimize`).
 
 ---
 
-## 6. Menjalankan Pengujian Otomatis (Testing)
+## 7. Pengujian Otomatis
 
-Proyek ini dilengkapi **3 rangkaian pengujian End-to-End (total 48 skenario)** yang menguji seluruh alur autentikasi, presensi GPS, izin/dispensasi, pemeriksaan wali kelas, modul pelanggaran, ekspor Excel, RBAC, hingga portal Orang Tua:
+Proyek ini menyediakan **4 skrip pengujian End-to-End (total 59 skenario)** untuk memverifikasi autentikasi, presensi GPS, izin/dispensasi, pemeriksaan kelas, modul pelanggaran, ekspor Excel, portal Orang Tua, serta administrasi sistem & RBAC:
 
-```powershell
-cd "c:\Users\Faris\Downloads\capstone 2.0\EDUAKRA"
-
-# 1. Pengujian Login Siswa/Guru, Absensi GPS, Izin/Dispensasi, Pemeriksaan & Ekspor Kelas (20 Skenario)
-php test_all_scenarios.php
-
-# 2. Pengujian Modul Pelanggaran Siswa, Akumulasi Poin, Ekspor Excel, RBAC & Integrasi Dashboard Guru (15 Skenario)
-php test_violation_scenarios.php
-
-# 3. Pengujian Login NIS Orang Tua, Isolasi Session, Dashboard Pemantauan & Anti-Tampering (13 Skenario)
-php test_parent_scenarios.php
+```bash
+php test_all_scenarios.php        # Presensi GPS, izin/dispensasi, pemeriksaan & ekspor kelas (20 skenario)
+php test_violation_scenarios.php  # Pencatatan, poin, laporan, grafik, ekspor Excel & RBAC pelanggaran (15 skenario)
+php test_parent_scenarios.php     # Login NIS, validasi wali aktif, isolasi session & anti-tampering (14 skenario)
+php test_admin_scenarios.php      # Dashboard Admin, CRUD master, sinkronisasi pengaturan & RBAC (10 skenario)
 ```
+
+> *Catatan: Skrip pengujian ditujukan untuk lingkungan pengembangan/staging lokal (dengan data contoh hasil seeding), bukan untuk dijalankan pada database produksi.*
 
 ---
 
