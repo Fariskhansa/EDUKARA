@@ -220,7 +220,17 @@ class DatabaseSeeder extends Seeder
             DB::table('roles')->whereIn('id', $legacyRoleIds)->delete();
         }
 
-        $legacyPermIds = DB::table('permissions')->where('module', 'qr')->orWhere('name', 'qr.manage')->pluck('id');
+        $legacyPermIds = DB::table('permissions')
+            ->whereIn('module', ['qr', 'e_agenda'])
+            ->orWhereIn('name', [
+                'qr.manage',
+                'eagenda.access',
+                'attendance.photo.view',
+                'session.manage',
+                'teacher_data.view',
+                'guardian.verify',
+            ])
+            ->pluck('id');
         if ($legacyPermIds->isNotEmpty()) {
             DB::table('permission_role')->whereIn('permission_id', $legacyPermIds)->delete();
             DB::table('permissions')->whereIn('id', $legacyPermIds)->delete();
@@ -257,11 +267,13 @@ class DatabaseSeeder extends Seeder
         $permIds = DB::table('permissions')->pluck('id', 'name');
 
         $matrix = [
-            'guru' => ['violation.view', 'violation.create', 'report.view', 'report.export'],
-            'wakasek_kurikulum' => ['violation.view', 'violation.create', 'violation.manage_categories', 'report.view', 'report.export', 'dashboard.school'],
-            'wakasek_kesiswaan' => ['violation.view', 'violation.create', 'violation.manage_categories', 'report.view', 'report.export', 'dashboard.school'],
-            'admin_sistem' => ['violation.view', 'violation.create', 'violation.manage_categories', 'report.view', 'report.export', 'dashboard.school', 'user.manage', 'role.manage', 'master.academic', 'master.students', 'master.teachers', 'master.guardians', 'guardian.verify', 'settings.manage', 'audit.view'],
-            'kepala_sekolah' => ['violation.view', 'report.view', 'report.export', 'dashboard.school'],
+            'siswa' => ['attendance.submit', 'attendance.view_own', 'violation.view_own'],
+            'orang_tua' => ['child.view', 'violation.view_child'],
+            'guru' => ['attendance.view_all', 'attendance.validate', 'attendance.revise_decision', 'report.view', 'report.export', 'violation.view', 'violation.create'],
+            'wakasek_kesiswaan' => ['attendance.view_all', 'report.view', 'report.export', 'dashboard.school', 'violation.view', 'violation.create', 'violation.manage_categories'],
+            'wakasek_kurikulum' => ['attendance.view_all', 'report.view', 'report.export', 'dashboard.school', 'violation.view'],
+            'kepala_sekolah' => ['attendance.view_all', 'report.view', 'report.export', 'dashboard.school', 'violation.view', 'audit.view'],
+            'admin_sistem' => ['user.manage', 'role.manage', 'master.academic', 'master.students', 'master.teachers', 'master.guardians', 'settings.manage', 'audit.view'],
         ];
 
         foreach ($matrix as $roleName => $permNames) {
@@ -269,6 +281,7 @@ class DatabaseSeeder extends Seeder
             if (!$roleId) {
                 continue;
             }
+            DB::table('permission_role')->where('role_id', $roleId)->delete();
             foreach ($permNames as $permName) {
                 $permId = $permIds[$permName] ?? null;
                 if (!$permId) {
@@ -279,6 +292,17 @@ class DatabaseSeeder extends Seeder
                     'role_id' => $roleId,
                 ]);
             }
+        }
+
+        // Pastikan akun Wakasek bawaan (user #3) memiliki role wakasek_kesiswaan
+        $wakasekKesiswaanId = $roleIds['wakasek_kesiswaan'] ?? null;
+        if ($wakasekKesiswaanId && DB::table('users')->where('id', 3)->exists()) {
+            DB::table('role_user')->insertOrIgnore([
+                'user_id' => 3,
+                'role_id' => $wakasekKesiswaanId,
+                'assigned_by' => 1,
+                'assigned_at' => $now,
+            ]);
         }
     }
 }

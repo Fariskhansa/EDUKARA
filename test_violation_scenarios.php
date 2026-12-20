@@ -482,7 +482,7 @@ runViolationTest('13. RBAC menolak pengguna tanpa izin & melindungi jenis pelang
         throw new Exception("Hapus jenis pelanggaran yang sudah digunakan seharusnya ditolak 422, dapat {$resDelUsed->getStatusCode()}");
     }
 
-    // F. Admin dapat login lewat /login-guru menggunakan username 'admin'
+    // F. Admin dapat login lewat /login-guru menggunakan username 'admin' dan fokus ke Dashboard Admin (tanpa izin operasional pelanggaran)
     Auth::logout();
     $loginRes = dispatchHtml($kernel, $app, 'POST', '/login-guru', [
         'nip' => 'admin',
@@ -492,11 +492,11 @@ runViolationTest('13. RBAC menolak pengguna tanpa izin & melindungi jenis pelang
         throw new Exception("Login admin via /login-guru gagal redirect ke dashboard admin.");
     }
     Auth::login($admin);
-    if (dispatchHtml($kernel, $app, 'GET', '/pelanggaran/jenis')->getStatusCode() !== 200) {
-        throw new Exception('Admin seharusnya dapat mengakses /pelanggaran/jenis');
+    if (dispatchHtml($kernel, $app, 'GET', '/pelanggaran/jenis')->getStatusCode() !== 403) {
+        throw new Exception('Admin sistem tidak boleh memiliki izin operasional /pelanggaran/jenis secara otomatis.');
     }
 
-    return 'RBAC tervalidasi ketat (Guest->302, Siswa->403, Guru/Kepsek terbatas sesuai peran, Admin/Wakasek penuh, hapus jenis terpakai ditolak 422).';
+    return 'RBAC tervalidasi ketat (Guest->302, Siswa->403, Guru/Kepsek terbatas sesuai peran, Wakasek Kesiswaan penuh, Admin fokus administrasi sistem, hapus jenis terpakai ditolak 422).';
 });
 
 // 14. Kondisi data kosong (empty state) ditampilkan dengan benar tanpa error

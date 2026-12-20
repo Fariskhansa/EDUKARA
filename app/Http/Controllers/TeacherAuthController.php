@@ -69,7 +69,7 @@ class TeacherAuthController extends Controller
                 ->whereDoesntHave('student')
                 ->first();
 
-            if ($staffUser && Hash::check($password, (string) $staffUser->password) && $staffUser->hasPermission('violation.view')) {
+            if ($staffUser && Hash::check($password, (string) $staffUser->password) && ($staffUser->hasRole('admin_sistem') || $staffUser->hasPermission('violation.view'))) {
                 if (!$staffUser->is_active) {
                     RateLimiter::hit($throttleKey, 60);
 

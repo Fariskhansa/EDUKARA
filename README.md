@@ -41,7 +41,7 @@
   - Pemilih tanggal pemeriksaan, koreksi status kehadiran & catatan wali kelas, tampilan tautan surat dispensasi siswa, serta fitur **Export ke Excel (`.xlsx`)** rekap kehadiran bulanan lengkap dengan pembagian minggu otomatis dan ringkasan (*Total Hadir, Sakit, Izin, Alpha*).
 - **Modul Pelanggaran Siswa (Terintegrasi Langsung di `/dashboard-guru` & Halaman Khusus `/pelanggaran*`):**
   - **Data & Pencatatan Pelanggaran (`/pelanggaran`):** Pencarian siswa cepat (auto-fill *read-only* NIS, Kelas, dan akumulasi poin), pemilihan jenis pelanggaran dengan bobot poin otomatis dari server (anti-manipulasi), penyimpanan transaksional, detail kronologi, edit catatan, filter tanggal/kelas, dan pagination.
-  - **Manajemen Jenis Pelanggaran (`/pelanggaran/jenis` — Khusus Wakasek & Admin):** Kelola master tata tertib sekolah (tambah, ubah nama/deskripsi/bobot poin, hapus bila belum terpakai, atau nonaktifkan secara aman tanpa merusak snapshot histori poin siswa).
+  - **Manajemen Jenis Pelanggaran (`/pelanggaran/jenis` — Khusus Wakasek Kesiswaan):** Kelola master tata tertib sekolah (tambah, ubah nama/deskripsi/bobot poin, hapus bila belum terpakai, atau nonaktifkan secara aman tanpa merusak snapshot histori poin siswa).
   - **Laporan Pelanggaran & Ekspor Excel (`/pelanggaran/laporan` & `/pelanggaran/laporan/export` — FR-16 & FR-17):** Filter berdasarkan rentang tanggal & kelas, 4 kartu ringkasan, tabel laporan 9 kolom, tabel rekap akumulasi poin per siswa, serta unduh laporan **Excel (`.xlsx`)** multi-sheet.
   - **Dashboard Analitik Pelanggaran (`/pelanggaran/dashboard` — FR-18):** 4 kartu statistik dan 4 visualisasi grafik **Chart.js** berbasis data aktual MySQL (tren periode, jenis pelanggaran tersering, akumulasi poin per kelas, dan sebaran siswa per rentang poin).
 
@@ -136,7 +136,7 @@ Akses aplikasi melalui browser pada alamat berikut:
   - Data & Pencatatan: `http://127.0.0.1:8000/pelanggaran`
   - Laporan & Ekspor Excel: `http://127.0.0.1:8000/pelanggaran/laporan`
   - Dashboard Analitik Pelanggaran: `http://127.0.0.1:8000/pelanggaran/dashboard`
-  - Manajemen Jenis Pelanggaran (Wakasek/Admin): `http://127.0.0.1:8000/pelanggaran/jenis`
+  - Manajemen Jenis Pelanggaran (Wakasek Kesiswaan): `http://127.0.0.1:8000/pelanggaran/jenis`
 
 ---
 
