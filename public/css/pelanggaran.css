@@ -533,12 +533,15 @@ button.v-subnav-link:focus-visible {
 
 .v-pagination-links .pagination {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   list-style: none;
   gap: 6px;
   margin: 0;
   padding: 0;
 }
 
+.v-pagination-links .page-link,
 .v-pagination-links a,
 .v-pagination-links span {
   display: inline-flex;
@@ -546,7 +549,7 @@ button.v-subnav-link:focus-visible {
   justify-content: center;
   min-width: 34px;
   height: 34px;
-  padding: 0 10px;
+  padding: 0 11px;
   border-radius: 8px;
   font-size: 0.82rem;
   font-weight: 700;
@@ -554,13 +557,22 @@ button.v-subnav-link:focus-visible {
   border: 1px solid var(--color-border, #e2e8f0);
   background: #ffffff;
   color: var(--color-text-secondary, #334155);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .v-pagination-links .active span,
+.v-pagination-links .page-item.active .page-link,
 .v-pagination-links span[aria-current="page"] {
   background: var(--color-primary-dark, #092540);
   color: #ffffff;
   border-color: var(--color-primary-dark, #092540);
+}
+
+.v-pagination-links .page-item.disabled .page-link {
+  background: #f8fafc;
+  color: #94a3b8;
+  border-color: #e2e8f0;
+  cursor: not-allowed;
 }
 
 .v-pagination-links a:hover {

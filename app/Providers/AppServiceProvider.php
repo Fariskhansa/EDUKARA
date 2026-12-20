@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\SchoolSetting;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -21,6 +22,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Paginator::defaultView('vendor.pagination.edukara');
+        Paginator::defaultSimpleView('vendor.pagination.edukara');
+
         View::composer('*', function ($view): void {
             $profile = SchoolSetting::schoolProfile();
             $view->with([
