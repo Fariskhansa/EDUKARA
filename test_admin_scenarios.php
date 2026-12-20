@@ -159,7 +159,11 @@ runAdminTest('3. Admin mengelola data siswa terhubung User (NIS tanpa password) 
         if ($resUpd->getStatusCode() !== 200) {
             throw new Exception('Edit siswa gagal.');
         }
-        return "Siswa NIS 9926999 tersimpan terhubung User #{$userId} tanpa password & berhasil diedit.";
+        $resDel = adminSend($kernel, $app, 'DELETE', "/admin/siswa/{$studentId}", [], true);
+        if ($resDel->getStatusCode() !== 200 || Student::find($studentId) !== null || User::find($userId) !== null) {
+            throw new Exception('Hapus siswa gagal menyinkronkan penghapusan profil & akun.');
+        }
+        return "Siswa NIS 9926999 tersimpan terhubung User #{$userId} tanpa password, berhasil diedit, dan berhasil dihapus sinkron.";
     } finally {
         if ($studentId) {
             ClassEnrollment::where('student_id', $studentId)->delete();
@@ -188,7 +192,11 @@ runAdminTest('4. Admin mengelola data guru terhubung akun User', function () use
         $t = Teacher::where('nip', '999000000000000999')->firstOrFail();
         $teacherId = $t->id;
         $userId = $t->user_id;
-        return "Guru NIP {$t->nip} tersimpan dan terhubung ke User #{$userId}.";
+        $resDel = adminSend($kernel, $app, 'DELETE', "/admin/guru/{$teacherId}", [], true);
+        if ($resDel->getStatusCode() !== 200 || Teacher::find($teacherId) !== null || User::find($userId) !== null) {
+            throw new Exception('Hapus guru gagal menyinkronkan penghapusan profil & akun.');
+        }
+        return "Guru NIP {$t->nip} tersimpan terhubung User #{$userId} dan berhasil dihapus sinkron.";
     } finally {
         if ($teacherId) {
             Teacher::where('id', $teacherId)->delete();

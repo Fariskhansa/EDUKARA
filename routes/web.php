@@ -137,6 +137,7 @@ Route::middleware(['auth', 'admin.auth'])->prefix('admin')->name('admin.')->grou
         Route::get('/siswa', [AdminStudentController::class, 'index'])->name('students.index');
         Route::post('/siswa', [AdminStudentController::class, 'store'])->name('students.store');
         Route::put('/siswa/{student}', [AdminStudentController::class, 'update'])->name('students.update');
+        Route::delete('/siswa/{student}', [AdminStudentController::class, 'destroy'])->name('students.destroy');
         Route::post('/siswa/{student}/kelas', [AdminStudentController::class, 'assignClass'])->name('students.assign-class');
     });
 
@@ -145,6 +146,7 @@ Route::middleware(['auth', 'admin.auth'])->prefix('admin')->name('admin.')->grou
         Route::get('/guru', [AdminTeacherController::class, 'index'])->name('teachers.index');
         Route::post('/guru', [AdminTeacherController::class, 'store'])->name('teachers.store');
         Route::put('/guru/{teacher}', [AdminTeacherController::class, 'update'])->name('teachers.update');
+        Route::delete('/guru/{teacher}', [AdminTeacherController::class, 'destroy'])->name('teachers.destroy');
     });
 
     // E. Manajemen Data Orang Tua & Relasi Siswa

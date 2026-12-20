@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Role;
+use App\Models\SchoolSetting;
+use App\Models\StudentViolation;
 use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -126,6 +128,72 @@ class AdminTeacherController extends Controller
         });
 
         $msg = "Data guru '{$teacher->full_name}' berhasil diperbarui.";
+        return $request->expectsJson()
+            ? response()->json(['message' => $msg])
+            : redirect()->route('admin.teachers.index')->with('status', $msg);
+    }
+
+    public function destroy(Request $request, Teacher $teacher): JsonResponse|RedirectResponse
+    {
+        if ((int) $teacher->user_id === (int) Auth::id()) {
+            $err = 'Anda tidak dapat menghapus data guru milik akun Anda sendiri.';
+            return $request->expectsJson()
+                ? response()->json(['message' => $err], 422)
+                : back()->withErrors(['teacher' => $err]);
+        }
+
+        $isHomeroom = $teacher->homeroomClasses()->exists();
+        $hasReportedViolations = $teacher->user_id
+            ? StudentViolation::where('reported_by', $teacher->user_id)->exists()
+            : false;
+
+        if ($isHomeroom || $hasReportedViolations) {
+            $err = "Data guru '{$teacher->full_name}' masih terhubung dengan kelas wali atau riwayat pencatatan pelanggaran sehingga tidak dapat dihapus. Gunakan tombol Edit untuk menonaktifkan akun.";
+            return $request->expectsJson()
+                ? response()->json(['message' => $err], 422)
+                : back()->withErrors(['teacher' => $err]);
+        }
+
+        $name = $teacher->full_name;
+        DB::transaction(function () use ($teacher, $name) {
+            $user = $teacher->user;
+
+            // Bersihkan dari daftar Guru Piket bila terdaftar
+            $dutyIds = SchoolSetting::get('assignments.duty_teachers', []);
+            if (is_string($dutyIds)) {
+                $dutyIds = json_decode($dutyIds, true) ?: [];
+            }
+            if (is_array($dutyIds) && in_array($teacher->id, array_map('intval', $dutyIds), true)) {
+                $filtered = array_values(array_filter(array_map('intval', $dutyIds), fn ($id) => $id !== (int) $teacher->id));
+                SchoolSetting::set('assignments.duty_teachers', $filtered, Auth::id(), 'Daftar ID guru yang bertugas sebagai Guru Piket');
+            }
+
+            ActivityLog::record('admin.teacher.deleted', Auth::id(), $teacher, [
+                'nip' => $teacher->nip,
+                'name' => $name,
+                'user_id' => $teacher->user_id,
+            ]);
+
+            $teacher->delete();
+
+            if ($user) {
+                $hasOtherRoleOrProfile = $user->student !== null
+                    || $user->guardian !== null
+                    || $user->hasRole(['admin_sistem', 'orang_tua', 'siswa']);
+
+                if (!$hasOtherRoleOrProfile && (int) $user->id !== (int) Auth::id()) {
+                    $user->roles()->detach();
+                    $user->delete();
+                } else {
+                    $guruRoleId = Role::where('name', 'guru')->value('id');
+                    if ($guruRoleId) {
+                        $user->roles()->detach($guruRoleId);
+                    }
+                }
+            }
+        });
+
+        $msg = "Data guru '{$name}' berhasil dihapus.";
         return $request->expectsJson()
             ? response()->json(['message' => $msg])
             : redirect()->route('admin.teachers.index')->with('status', $msg);

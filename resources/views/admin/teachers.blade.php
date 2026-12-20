@@ -52,7 +52,7 @@
                   <th>Nama Guru</th>
                   <th>Email</th>
                   <th>Status Akun</th>
-                  <th style="width:170px;">Aksi</th>
+                  <th style="width:210px;">Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -83,6 +83,10 @@
                                 data-active="{{ $t->is_active ? '1' : '0' }}">
                           <i class="fa-solid fa-pen"></i><span>Edit</span>
                         </button>
+                        <form action="{{ route('admin.teachers.destroy', $t->id) }}" method="POST" onsubmit="return confirm('Hapus data guru {{ addslashes($t->full_name) }}?');">
+                          @csrf @method('DELETE')
+                          <button type="submit" class="v-btn v-btn-danger-outline v-btn-sm" title="Hapus Guru"><i class="fa-solid fa-trash"></i></button>
+                        </form>
                       </div>
                     </td>
                   </tr>

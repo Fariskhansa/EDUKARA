@@ -182,4 +182,51 @@ class AdminStudentController extends Controller
             ? response()->json(['message' => $msg])
             : redirect()->route('admin.students.index')->with('status', $msg);
     }
+
+    public function destroy(Request $request, Student $student): JsonResponse|RedirectResponse
+    {
+        $hasHistory = $student->submissions()->exists() || $student->violations()->exists();
+        if ($hasHistory) {
+            $err = "Data siswa '{$student->full_name}' memiliki riwayat presensi/pelanggaran sehingga tidak dapat dihapus. Ubah status siswa menjadi Nonaktif/Pindah/Lulus melalui tombol Edit.";
+            return $request->expectsJson()
+                ? response()->json(['message' => $err], 422)
+                : back()->withErrors(['student' => $err]);
+        }
+
+        $name = $student->full_name;
+        DB::transaction(function () use ($student, $name) {
+            $user = $student->user;
+            $student->guardians()->detach();
+            $student->enrollments()->delete();
+
+            ActivityLog::record('admin.student.deleted', Auth::id(), $student, [
+                'nis' => $student->nis,
+                'name' => $name,
+                'user_id' => $student->user_id,
+            ]);
+
+            $student->delete();
+
+            if ($user) {
+                $hasOtherRoleOrProfile = $user->teacher !== null
+                    || $user->guardian !== null
+                    || $user->hasRole(['admin_sistem', 'guru', 'wakasek_kesiswaan', 'wakasek_kurikulum', 'kepala_sekolah', 'orang_tua']);
+
+                if (!$hasOtherRoleOrProfile && (int) $user->id !== (int) Auth::id()) {
+                    $user->roles()->detach();
+                    $user->delete();
+                } else {
+                    $siswaRoleId = Role::where('name', 'siswa')->value('id');
+                    if ($siswaRoleId) {
+                        $user->roles()->detach($siswaRoleId);
+                    }
+                }
+            }
+        });
+
+        $msg = "Data siswa '{$name}' berhasil dihapus.";
+        return $request->expectsJson()
+            ? response()->json(['message' => $msg])
+            : redirect()->route('admin.students.index')->with('status', $msg);
+    }
 }

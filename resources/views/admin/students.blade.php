@@ -69,7 +69,7 @@
                   <th>Jenis Kelamin</th>
                   <th>Kelas</th>
                   <th>Status Akun</th>
-                  <th style="width:240px;">Aksi</th>
+                  <th style="width:270px;">Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -105,6 +105,10 @@
                                 data-id="{{ $st->id }}" data-name="{{ $st->full_name }}" data-class-id="{{ $activeClass?->id ?? '' }}">
                           <i class="fa-solid fa-school"></i><span>Kelas</span>
                         </button>
+                        <form action="{{ route('admin.students.destroy', $st->id) }}" method="POST" onsubmit="return confirm('Hapus data siswa {{ addslashes($st->full_name) }} ({{ $st->nis }})?');">
+                          @csrf @method('DELETE')
+                          <button type="submit" class="v-btn v-btn-danger-outline v-btn-sm" title="Hapus Siswa"><i class="fa-solid fa-trash"></i></button>
+                        </form>
                       </div>
                     </td>
                   </tr>
