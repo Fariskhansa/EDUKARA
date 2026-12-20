@@ -53,7 +53,7 @@
                   <th>Email</th>
                   <th>Siswa yang Terhubung</th>
                   <th>Status Akun</th>
-                  <th style="width:200px;">Aksi</th>
+                  <th style="width:240px;">Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -88,6 +88,10 @@
                                 data-id="{{ $g->id }}" data-name="{{ $g->full_name }}">
                           <i class="fa-solid fa-link"></i><span>Hubungkan Siswa</span>
                         </button>
+                        <form action="{{ route('admin.guardians.destroy', $g->id) }}" method="POST" onsubmit="return confirm('Hapus data orang tua {{ addslashes($g->full_name) }} beserta seluruh relasi siswanya?');">
+                          @csrf @method('DELETE')
+                          <button type="submit" class="v-btn v-btn-danger-outline v-btn-sm" title="Hapus Orang Tua"><i class="fa-solid fa-trash"></i></button>
+                        </form>
                       </div>
                     </td>
                   </tr>

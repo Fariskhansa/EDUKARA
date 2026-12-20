@@ -855,8 +855,8 @@
         // Jika Mode Test Area Sekitar aktif namun perangkat laptop terkendala layanan lokasi Windows,
         // gunakan koordinat area sekitar otomatis agar user tetap dapat menguji alur simpan absensi
         if (SCHOOL_CONFIG.test_mode_nearby) {
-          const fallbackLat = Number(SCHOOL_CONFIG.lat || -6.8640);
-          const fallbackLng = Number(SCHOOL_CONFIG.lng || 108.0325);
+          const fallbackLat = Number(SCHOOL_CONFIG.lat || -6.8409);
+          const fallbackLng = Number(SCHOOL_CONFIG.lng || 108.0172);
           currentGpsState.latitude = fallbackLat;
           currentGpsState.longitude = fallbackLng;
           currentGpsState.accuracy = 10;

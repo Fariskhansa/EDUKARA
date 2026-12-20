@@ -21,9 +21,9 @@ class StudentDashboardController extends Controller
     public const SCHOOL_NAME = 'SMAN SITURAJA';
     public const SCHOOL_STREET = 'JL. KAUM NO. 14 SITURAJA';
     public const SCHOOL_ADDRESS = 'JL. KAUM NO. 14 SITURAJA - SUMEDANG 45371, Situraja, Kec. Situraja, Kab. Sumedang, Jawa Barat, 45371';
-    public const DEFAULT_LAT = -6.8640;
-    public const DEFAULT_LNG = 108.0325;
-    public const DEFAULT_RADIUS_M = 150.0;
+    public const DEFAULT_LAT = -6.8409;
+    public const DEFAULT_LNG = 108.0172;
+    public const DEFAULT_RADIUS_M = 100.0;
     public const LATE_CUTOFF_TIME = '06:30:00';
     public const TEST_MODE_NEARBY_LOCATION = false;
 

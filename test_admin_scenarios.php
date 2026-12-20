@@ -235,7 +235,13 @@ runAdminTest('5 & 6. Admin mengelola akun orang tua & relasi M:N guardian_studen
         if ($rDetach->getStatusCode() !== 200 || $g->students()->count() !== 1) {
             throw new Exception('Putus relasi orang tua-siswa gagal.');
         }
-        return 'Akun orang tua dibuat, terhubung ke 2 siswa (M:N), dan relasi dapat diputus dengan aman.';
+
+        // Hapus data orang tua & pastikan akun user ikut terhapus sinkron
+        $rDel = adminSend($kernel, $app, 'DELETE', "/admin/orang-tua/{$guardianId}", [], true);
+        if ($rDel->getStatusCode() !== 200 || Guardian::find($guardianId) !== null || User::find($userId) !== null) {
+            throw new Exception('Hapus data orang tua gagal menyinkronkan penghapusan profil & akun.');
+        }
+        return 'Akun orang tua dibuat, terhubung ke 2 siswa (M:N), relasi dapat diputus, dan dapat dihapus sinkron bersama akunnya.';
     } finally {
         if ($guardianId) {
             Guardian::where('id', $guardianId)->first()?->students()->detach();

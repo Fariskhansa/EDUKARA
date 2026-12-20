@@ -288,6 +288,21 @@ class AdminUserController extends Controller
         $name = $user->name;
         DB::transaction(function () use ($user) {
             ActivityLog::record('admin.user.deleted', Auth::id(), $user, ['name' => $user->name]);
+
+            if ($user->guardian) {
+                $user->guardian->students()->detach();
+                $user->guardian->delete();
+            }
+            if ($user->student) {
+                $user->student->guardians()->detach();
+                $user->student->enrollments()->delete();
+                $user->student->delete();
+            }
+            if ($user->teacher) {
+                $user->teacher->delete();
+            }
+
+            $user->roles()->detach();
             $user->delete();
         });
 

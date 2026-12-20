@@ -276,7 +276,8 @@ runScenario('9. Membuka Landing Page Publik (GET /)', function() use ($app, $ker
         throw new Exception("Landing page gagal, status: " . $response->getStatusCode());
     }
     $html = $response->getContent();
-    if (!str_contains($html, 'SMA Negeri Situraja') || !str_contains($html, 'Kawignyan Askaraning Tyas')) {
+    $expectedSchoolName = \App\Models\SchoolSetting::schoolProfile()['name'];
+    if (!str_contains($html, $expectedSchoolName) || !str_contains($html, 'Kawignyan Askaraning Tyas')) {
         throw new Exception("Landing page tidak memuat identitas dan motto sekolah.");
     }
     return "Status 200 OK. Landing page memuat identitas, hero, fitur, dan navigasi login siswa.";
@@ -343,11 +344,11 @@ runScenario('11. Absensi Di Area SMAN Situraja <= 06:30 WIB Tercatat Hadir Tepat
     $session->start();
     $token = $session->token();
 
-    // Titik GPS di dalam SMAN Situraja (-6.8640, 108.0325)
+    // Titik GPS di dalam SMAN Situraja (-6.8409, 108.0172)
     $request = Illuminate\Http\Request::create('/absensi-siswa', 'POST', [
         '_token' => $token,
-        'latitude' => -6.8640500,
-        'longitude' => 108.0325500,
+        'latitude' => -6.8409500,
+        'longitude' => 108.0172500,
         'accuracy' => 10.5,
     ]);
     $request->headers->set('Accept', 'application/json');
@@ -395,11 +396,11 @@ runScenario('12. Absensi Di Area SMAN Situraja Lewat Batas Waktu Tercatat Terlam
     $session->start();
     $token = $session->token();
 
-    // Titik GPS di dalam SMAN Situraja (-6.8640, 108.0325)
+    // Titik GPS di dalam SMAN Situraja (-6.8409, 108.0172)
     $request = Illuminate\Http\Request::create('/absensi-siswa', 'POST', [
         '_token' => $token,
-        'latitude' => -6.8640200,
-        'longitude' => 108.0325200,
+        'latitude' => -6.8409200,
+        'longitude' => 108.0172200,
         'accuracy' => 12.0,
     ]);
     $request->headers->set('Accept', 'application/json');
@@ -447,8 +448,8 @@ runScenario('13. Cegah Duplikasi Absensi Siswa pada Hari yang Sama', function() 
     // Pengajuan Pertama (Berhasil)
     $req1 = Illuminate\Http\Request::create('/absensi-siswa', 'POST', [
         '_token' => $token,
-        'latitude' => -6.8640000,
-        'longitude' => 108.0325000,
+        'latitude' => -6.8409000,
+        'longitude' => 108.0172000,
     ]);
     $req1->headers->set('Accept', 'application/json');
     $req1->setLaravelSession($session);
@@ -461,8 +462,8 @@ runScenario('13. Cegah Duplikasi Absensi Siswa pada Hari yang Sama', function() 
     // Pengajuan Kedua di Hari yang Sama (Harus Ditolak 422)
     $req2 = Illuminate\Http\Request::create('/absensi-siswa', 'POST', [
         '_token' => $token,
-        'latitude' => -6.8640000,
-        'longitude' => 108.0325000,
+        'latitude' => -6.8409000,
+        'longitude' => 108.0172000,
     ]);
     $req2->headers->set('Accept', 'application/json');
     $req2->setLaravelSession($session);

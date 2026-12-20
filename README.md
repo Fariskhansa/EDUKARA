@@ -27,7 +27,7 @@
 - **Login Khusus NIS (`/login-siswa`):** Siswa masuk menggunakan **Nomor Induk Siswa (NIS)** aktif, dilengkapi proteksi *rate-limiting* (maksimal 5 percobaan/menit per IP), validasi status keaktifan siswa, dan regenerasi sesi.
 - **Action-First Dashboard (`/dashboard-siswa`):** Mengutamakan kartu aksi presensi harian di bagian paling atas (*Hero Card*) agar siswa langsung fokus mencatat kehadiran saat masuk.
 - **Presensi Berbasis Validasi GPS & Waktu Server:**
-  - Titik Lokasi Acuan: **SMAN SITURAJA** — *JL. KAUM NO. 14 SITURAJA - SUMEDANG 45371, Situraja, Kec. Situraja, Kab. Sumedang, Jawa Barat, 45371* (Koordinat: `-6.8640, 108.0325`, Radius Maksimal: `150 meter`).
+  - Titik Lokasi Acuan: **SMAN SITURAJA** — *JL. KAUM NO. 14 SITURAJA - SUMEDANG 45371, Situraja, Kec. Situraja, Kab. Sumedang, Jawa Barat, 45371* (Koordinat: `-6.8409, 108.0172`, Radius Maksimal: `100 meter`).
   - Batas Waktu Kehadiran: **06.30 WIB** berdasarkan waktu resmi server (`Asia/Jakarta`).
 - **Akses Cepat Fitur Siswa:**
   - **Riwayat Kehadiran:** Memantau riwayat presensi beserta status ketepatan waktu.

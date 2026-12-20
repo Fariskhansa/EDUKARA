@@ -185,4 +185,42 @@ class AdminGuardianController extends Controller
             ? response()->json(['message' => $msg])
             : redirect()->route('admin.guardians.index')->with('status', $msg);
     }
+
+    public function destroy(Request $request, Guardian $guardian): JsonResponse|RedirectResponse
+    {
+        $name = $guardian->full_name;
+
+        DB::transaction(function () use ($guardian, $name) {
+            $user = $guardian->user;
+            $guardian->students()->detach();
+
+            ActivityLog::record('admin.guardian.deleted', Auth::id(), $guardian, [
+                'name' => $name,
+                'user_id' => $guardian->user_id,
+            ]);
+
+            $guardian->delete();
+
+            if ($user) {
+                $hasOtherRoleOrProfile = $user->student !== null
+                    || $user->teacher !== null
+                    || $user->hasRole(['admin_sistem', 'guru', 'wakasek_kesiswaan', 'wakasek_kurikulum', 'kepala_sekolah', 'siswa']);
+
+                if (!$hasOtherRoleOrProfile && (int) $user->id !== (int) Auth::id()) {
+                    $user->roles()->detach();
+                    $user->delete();
+                } else {
+                    $ortuRoleId = Role::where('name', 'orang_tua')->value('id');
+                    if ($ortuRoleId) {
+                        $user->roles()->detach($ortuRoleId);
+                    }
+                }
+            }
+        });
+
+        $msg = "Data orang tua '{$name}' berhasil dihapus.";
+        return $request->expectsJson()
+            ? response()->json(['message' => $msg])
+            : redirect()->route('admin.guardians.index')->with('status', $msg);
+    }
 }

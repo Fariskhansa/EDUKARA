@@ -152,6 +152,7 @@ Route::middleware(['auth', 'admin.auth'])->prefix('admin')->name('admin.')->grou
         Route::get('/orang-tua', [AdminGuardianController::class, 'index'])->name('guardians.index');
         Route::post('/orang-tua', [AdminGuardianController::class, 'store'])->name('guardians.store');
         Route::put('/orang-tua/{guardian}', [AdminGuardianController::class, 'update'])->name('guardians.update');
+        Route::delete('/orang-tua/{guardian}', [AdminGuardianController::class, 'destroy'])->name('guardians.destroy');
         Route::post('/orang-tua/{guardian}/hubungkan', [AdminGuardianController::class, 'attachStudent'])->name('guardians.attach');
         Route::delete('/orang-tua/{guardian}/putuskan/{student}', [AdminGuardianController::class, 'detachStudent'])->name('guardians.detach');
     });

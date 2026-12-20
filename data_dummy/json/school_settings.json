@@ -125,22 +125,22 @@
     "id": 13,
     "key": "gps.school_center",
     "value": {
-      "lat": -6.864,
-      "lng": 108.0325
+      "lat": -6.8409,
+      "lng": 108.0172
     },
-    "description": "Titik pusat sekolah — NILAI DUMMY, menunggu Q-18",
-    "is_dummy_value": true,
+    "description": "Titik pusat resmi SMA Negeri Situraja (Jl. Kaum No. 14 Situraja)",
+    "is_dummy_value": false,
     "updated_by": 1,
-    "updated_at": "2026-07-01 08:00:00"
+    "updated_at": "2026-12-20 14:50:00"
   },
   {
     "id": 14,
     "key": "gps.radius_m",
-    "value": 150,
-    "description": "Radius toleransi — NILAI DUMMY, menunggu Q-18",
-    "is_dummy_value": true,
+    "value": 100,
+    "description": "Radius geofence presensi area sekolah SMA Negeri Situraja (100 meter)",
+    "is_dummy_value": false,
     "updated_by": 1,
-    "updated_at": "2026-07-01 08:00:00"
+    "updated_at": "2026-12-20 14:50:00"
   },
   {
     "id": 15,
