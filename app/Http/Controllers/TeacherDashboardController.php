@@ -10,6 +10,7 @@ use App\Models\ClassQrCode;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\StudentViolation;
+use App\Models\StudentWarningLetter;
 use App\Models\ViolationCategory;
 use App\Services\ViolationPointService;
 use Carbon\Carbon;
@@ -215,6 +216,7 @@ class TeacherDashboardController extends Controller
         $totalViolationsBadge = $canViewViolation
             ? StudentViolation::where('status', 'recorded')->count()
             : 0;
+        $activeWarningsBadge = StudentWarningLetter::where('status', 'active')->count();
 
         return view('teacher.dashboard', [
             'teacher' => $teacher,
@@ -231,6 +233,7 @@ class TeacherDashboardController extends Controller
             'attendanceChartData' => $attendanceChartData,
             'canViewViolation' => $canViewViolation,
             'totalViolationsBadge' => $totalViolationsBadge,
+            'activeWarningsBadge' => $activeWarningsBadge,
         ]);
     }
 
@@ -357,6 +360,7 @@ class TeacherDashboardController extends Controller
             'canManageCategories' => $canManageCategories,
             'canExportViolation' => $canExportViolation,
             'totalViolationsBadge' => StudentViolation::where('status', 'recorded')->count(),
+            'activeWarningsBadge' => StudentWarningLetter::where('status', 'active')->count(),
             'vTab' => $vTab,
             'vFilters' => $vDataFilters,
             'violations' => $violations,

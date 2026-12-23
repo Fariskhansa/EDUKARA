@@ -129,6 +129,13 @@
         <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
         <span>Riwayat Pelanggaran</span>
       </a>
+      <a href="#suratPeringatan" class="v-subnav-link">
+        <i class="fa-solid fa-file-circle-exclamation" aria-hidden="true"></i>
+        <span>Surat Peringatan (SP)</span>
+        @if($activeWarnings->isNotEmpty())
+          <span class="v-badge v-badge--berat" style="padding:1px 7px;">{{ $activeWarnings->count() }}</span>
+        @endif
+      </a>
       <span class="v-subnav-link v-subnav-link--secondary" style="cursor:default;">
         <i class="fa-solid fa-eye" aria-hidden="true"></i>
         <span>Mode Pemantauan (Read-Only)</span>
@@ -159,6 +166,47 @@
             </ul>
           </div>
         </div>
+      @endif
+
+      @if($activeWarnings->isNotEmpty())
+        <section id="parentSpWarningBanner" role="alert" style="background:#fef2f2;border:2px solid #dc2626;border-left:8px solid #b91c1c;border-radius:14px;padding:16px 20px;margin-bottom:20px;box-shadow:0 6px 18px rgba(185,28,28,0.12);">
+          <div style="display:flex;align-items:flex-start;gap:12px;">
+            <div style="font-size:1.5rem;color:#b91c1c;margin-top:2px;"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <div style="flex:1;">
+              <h2 style="margin:0 0 6px;font-size:1.05rem;font-weight:800;color:#991b1b;">
+                WARNING PEMANGGILAN ORANG TUA / WALI &amp; SURAT PERINGATAN ({{ $activeWarnings->count() }} SP Aktif)
+              </h2>
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                @foreach($activeWarnings as $aw)
+                  <div style="background:#ffffff;border:1px solid #fecaca;border-radius:10px;padding:12px 14px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+                      <span class="v-badge" style="{{ $aw->type_badge_style }}">{{ $aw->type_label }}</span>
+                      <span style="font-size:0.78rem;color:#64748b;">Diterbitkan: {{ $aw->issued_date->locale('id')->translatedFormat('d F Y') }} • Oleh: {{ $aw->issuer_display_name }}</span>
+                    </div>
+                    <p style="margin:0 0 8px;font-size:0.88rem;color:#0f172a;">{{ $aw->reason }}</p>
+                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+                      @if($aw->summons_date)
+                        <span style="font-size:0.82rem;font-weight:800;color:#991b1b;background:#fee2e2;padding:5px 10px;border-radius:8px;">
+                          <i class="fa-solid fa-calendar-day"></i>
+                          Pemanggilan per tanggal: {{ $aw->summons_date->locale('id')->translatedFormat('d F Y') }}
+                          @if($aw->summons_time) • {{ $aw->summons_time }} @endif
+                          @if($aw->summons_location) • {{ $aw->summons_location }} @endif
+                        </span>
+                      @else
+                        <span style="font-size:0.8rem;color:#64748b;">Jadwal pemanggilan menyusul / hubungi pihak sekolah.</span>
+                      @endif
+                      @if($aw->evidence_path)
+                        <a href="{{ asset($aw->evidence_path) }}" target="_blank" rel="noopener" class="v-btn v-btn-outline v-btn-sm" style="text-decoration:none;border-color:#fca5a5;color:#991b1b;">
+                          <i class="fa-solid fa-paperclip"></i><span>Lihat Bukti SP</span>
+                        </a>
+                      @endif
+                    </div>
+                  </div>
+                @endforeach
+              </div>
+            </div>
+          </div>
+        </section>
       @endif
 
       <!-- Sapaan & Identitas -->
@@ -543,6 +591,76 @@
             <div class="v-pagination-links">
               {{ $violationHistory->links() }}
             </div>
+          </div>
+        @endif
+      </section>
+
+      <!-- Riwayat Surat Peringatan (SP) -->
+      <section class="v-card" id="suratPeringatan" style="margin-top:20px;">
+        <div class="v-card-head">
+          <div>
+            <h2 class="v-card-title"><i class="fa-solid fa-file-circle-exclamation" aria-hidden="true"></i> Riwayat Surat Peringatan (SP) &amp; Jadwal Pemanggilan</h2>
+            <p class="v-card-desc">Informasi resmi SP Wali Kelas, SP BK, SP Kesiswaan, dan SP Kepala Sekolah beserta bukti surat.</p>
+          </div>
+        </div>
+        @if($warningLetters->isEmpty())
+          <div class="v-empty-state">
+            <div class="v-empty-icon" style="color:#16a34a;"><i class="fa-solid fa-file-circle-check"></i></div>
+            <h3 class="v-empty-title">Tidak Ada Surat Peringatan (SP)</h3>
+            <p class="v-empty-text">Putra/putri Anda tidak memiliki catatan Surat Peringatan dari sekolah.</p>
+          </div>
+        @else
+          <div class="v-table-wrap">
+            <table class="v-table">
+              <thead>
+                <tr>
+                  <th>Tanggal SP</th>
+                  <th>Jenis SP</th>
+                  <th>Keterangan</th>
+                  <th>Jadwal Pemanggilan</th>
+                  <th>Bukti SP</th>
+                  <th>Penerbit</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @foreach($warningLetters as $wl)
+                  <tr>
+                    <td>
+                      <strong>{{ $wl->issued_date->locale('id')->translatedFormat('d M Y') }}</strong>
+                      @if($wl->letter_number)<span class="v-student-nis">No: {{ $wl->letter_number }}</span>@endif
+                    </td>
+                    <td><span class="v-badge" style="{{ $wl->type_badge_style }}">{{ $wl->type_label }}</span></td>
+                    <td>{{ $wl->reason }}</td>
+                    <td>
+                      @if($wl->summons_date)
+                        <strong style="color:#991b1b;">{{ $wl->summons_date->locale('id')->translatedFormat('d F Y') }}</strong>
+                        @if($wl->summons_time || $wl->summons_location)
+                          <span class="v-student-nis">{{ $wl->summons_time ?: '' }}{{ ($wl->summons_time && $wl->summons_location) ? ' • ' : '' }}{{ $wl->summons_location ?: '' }}</span>
+                        @endif
+                      @else
+                        -
+                      @endif
+                    </td>
+                    <td>
+                      @if($wl->evidence_path)
+                        <a href="{{ asset($wl->evidence_path) }}" target="_blank" rel="noopener" class="v-btn v-btn-outline v-btn-sm" style="text-decoration:none;white-space:nowrap;">
+                          <i class="fa-solid fa-paperclip"></i><span>Lihat Bukti</span>
+                        </a>
+                      @else
+                        <span style="color:#94a3b8;font-size:0.8rem;">-</span>
+                      @endif
+                    </td>
+                    <td>{{ $wl->issuer_display_name }}</td>
+                    <td>
+                      <span class="v-badge {{ $wl->status === 'active' ? 'v-badge--berat' : 'v-badge--active' }}">
+                        {{ $wl->status === 'active' ? 'Aktif' : 'Selesai' }}
+                      </span>
+                    </td>
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
           </div>
         @endif
       </section>

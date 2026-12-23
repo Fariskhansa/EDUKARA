@@ -121,6 +121,14 @@ class StudentDashboardController extends Controller
             $greetingTime = 'Selamat Malam';
         }
 
+        $warningLetters = $student->warningLetters()
+            ->with('issuer.teacher')
+            ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
+            ->orderByDesc('issued_date')
+            ->orderByDesc('id')
+            ->get();
+        $activeWarnings = $warningLetters->where('status', 'active')->values();
+
         return view('student.dashboard', [
             'student' => $student,
             'user' => $user,
@@ -138,6 +146,9 @@ class StudentDashboardController extends Controller
             'attendanceCount' => $attendanceCount,
             'attendanceSummary' => $attendanceSummary,
             'recentAttendance' => $recentAttendance,
+            'warningLetters' => $warningLetters,
+            'activeWarnings' => $activeWarnings,
+            'activeWarningsCount' => $activeWarnings->count(),
             'greetingTime' => $greetingTime,
         ]);
     }

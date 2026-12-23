@@ -191,6 +191,14 @@ class ParentDashboardController extends Controller
             ->appends($appendParams)
             ->fragment('riwayatPelanggaran');
 
+        $warningLetters = $student->warningLetters()
+            ->with('issuer.teacher')
+            ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
+            ->orderByDesc('issued_date')
+            ->orderByDesc('id')
+            ->get();
+        $activeWarnings = $warningLetters->where('status', 'active')->values();
+
         $now = Carbon::now('Asia/Jakarta');
 
         return view('parent.dashboard', [
@@ -205,6 +213,8 @@ class ParentDashboardController extends Controller
             'totalViolationsCount' => $totalViolationsCount,
             'latestViolation' => $latestViolation,
             'violationHistory' => $violationHistory,
+            'warningLetters' => $warningLetters,
+            'activeWarnings' => $activeWarnings,
             'todayFormatted' => $now->locale('id')->translatedFormat('l, d M Y'),
         ]);
     }

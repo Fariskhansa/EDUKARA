@@ -281,9 +281,11 @@ class AdminStudentController extends Controller
 
     public function destroy(Request $request, Student $student): JsonResponse|RedirectResponse
     {
-        $hasHistory = $student->submissions()->exists() || $student->violations()->exists();
+        $hasHistory = $student->submissions()->exists()
+            || $student->violations()->exists()
+            || $student->warningLetters()->exists();
         if ($hasHistory) {
-            $err = "Data siswa '{$student->full_name}' memiliki riwayat presensi/pelanggaran sehingga tidak dapat dihapus. Ubah status siswa menjadi Nonaktif/Pindah/Lulus melalui tombol Edit.";
+            $err = "Data siswa '{$student->full_name}' memiliki riwayat presensi/pelanggaran/SP sehingga tidak dapat dihapus. Ubah status siswa menjadi Nonaktif/Pindah/Lulus melalui tombol Edit.";
             return $request->expectsJson()
                 ? response()->json(['message' => $err], 422)
                 : back()->withErrors(['student' => $err]);

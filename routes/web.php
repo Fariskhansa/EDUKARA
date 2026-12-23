@@ -17,6 +17,7 @@ use App\Http\Controllers\StudentDashboardController;
 use App\Http\Controllers\StudentViolationController;
 use App\Http\Controllers\TeacherAuthController;
 use App\Http\Controllers\TeacherDashboardController;
+use App\Http\Controllers\TeacherWarningLetterController;
 use App\Http\Controllers\ViolationCategoryController;
 use App\Http\Controllers\ViolationDashboardController;
 use App\Http\Controllers\ViolationReportController;
@@ -57,6 +58,11 @@ Route::middleware(['auth', 'student.auth'])->group(function () {
 Route::middleware(['auth', 'teacher.auth'])->group(function () {
     Route::get('/dashboard-guru', [TeacherDashboardController::class, 'index'])->name('teacher.dashboard');
     Route::get('/dashboard-guru/pelanggaran', [TeacherDashboardController::class, 'violations'])->name('teacher.violations');
+    Route::get('/dashboard-guru/sp', [TeacherWarningLetterController::class, 'index'])->name('teacher.warnings.index');
+    Route::post('/dashboard-guru/sp', [TeacherWarningLetterController::class, 'store'])->name('teacher.warnings.store');
+    Route::put('/dashboard-guru/sp/{warningLetter}', [TeacherWarningLetterController::class, 'update'])->name('teacher.warnings.update');
+    Route::patch('/dashboard-guru/sp/{warningLetter}/toggle', [TeacherWarningLetterController::class, 'toggleStatus'])->name('teacher.warnings.toggle');
+    Route::delete('/dashboard-guru/sp/{warningLetter}', [TeacherWarningLetterController::class, 'destroy'])->name('teacher.warnings.destroy');
     Route::post('/guru/pemeriksaan-kelas', [TeacherDashboardController::class, 'storeClassInspection'])->name('teacher.attendance.inspect');
     Route::get('/guru/pemeriksaan-kelas/export', [TeacherDashboardController::class, 'exportClassInspection'])->name('teacher.attendance.export');
 });

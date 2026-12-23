@@ -54,5 +54,12 @@
         <span class="v-badge v-badge--berat" style="padding:1px 7px;">{{ $totalViolationsBadge ?? 0 }}</span>
       </a>
     @endif
+
+    <a href="{{ route('teacher.warnings.index') }}"
+       class="v-subnav-link {{ request()->routeIs('teacher.warnings.*') ? 'is-active' : '' }}">
+      <i class="fa-solid fa-file-circle-exclamation" aria-hidden="true"></i>
+      <span>Surat Peringatan (SP)</span>
+      <span class="v-badge v-badge--sedang" style="padding:1px 7px;">{{ $activeWarningsBadge ?? 0 }}</span>
+    </a>
   </div>
 </nav>

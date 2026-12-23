@@ -281,7 +281,7 @@ class AdminUserController extends Controller
         }
 
         $hasHistory = false;
-        if ($user->student && ($user->student->submissions()->exists() || $user->student->violations()->exists())) {
+        if ($user->student && ($user->student->submissions()->exists() || $user->student->violations()->exists() || $user->student->warningLetters()->exists())) {
             $hasHistory = true;
         }
         if ($user->teacher && ($user->teacher->homeroomClasses()->exists() || StudentViolation::where('reported_by', $user->id)->exists())) {

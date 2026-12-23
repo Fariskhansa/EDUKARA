@@ -82,6 +82,11 @@ class Student extends Model
         return $this->hasMany(StudentViolation::class);
     }
 
+    public function warningLetters(): HasMany
+    {
+        return $this->hasMany(StudentWarningLetter::class);
+    }
+
     public function classOfficers(): HasMany
     {
         return $this->hasMany(ClassOfficer::class);
