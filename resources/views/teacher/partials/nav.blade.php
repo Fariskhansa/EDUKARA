@@ -16,15 +16,19 @@
     </div>
 
     <div class="header-user-menu">
-      <div class="user-pill">
-        <div class="user-avatar" aria-hidden="true">
-          {{ strtoupper(substr($teacher->full_name, 0, 1)) }}
+      <a href="{{ route('teacher.profile.index') }}" class="user-pill" style="text-decoration:none;color:inherit;" title="Kelola Profil Saya">
+        <div class="user-avatar" aria-hidden="true" style="overflow:hidden;">
+          @if(!empty($teacher->photo_url))
+            <img src="{{ $teacher->photo_url }}" alt="{{ $teacher->full_name }}" style="width:100%;height:100%;object-fit:cover;display:block;">
+          @else
+            {{ strtoupper(substr($teacher->full_name, 0, 1)) }}
+          @endif
         </div>
         <div class="user-details">
           <span class="user-name">{{ $teacher->full_name }}</span>
           <span class="user-nis">NIP: {{ $teacher->nip }}</span>
         </div>
-      </div>
+      </a>
 
       <form action="{{ route('teacher.logout') }}" method="POST" class="logout-form">
         @csrf
@@ -60,6 +64,12 @@
       <i class="fa-solid fa-file-circle-exclamation" aria-hidden="true"></i>
       <span>Surat Peringatan (SP)</span>
       <span class="v-badge v-badge--sedang" style="padding:1px 7px;">{{ $activeWarningsBadge ?? 0 }}</span>
+    </a>
+
+    <a href="{{ route('teacher.profile.index') }}"
+       class="v-subnav-link {{ request()->routeIs('teacher.profile.*') ? 'is-active' : '' }}">
+      <i class="fa-solid fa-user-gear" aria-hidden="true"></i>
+      <span>Profil Saya</span>
     </a>
   </div>
 </nav>

@@ -13,12 +13,22 @@ class Teacher extends Model
         'nip',
         'full_name',
         'phone',
+        'photo_path',
         'is_active',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
     ];
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        if (!empty($this->photo_path) && is_file(public_path($this->photo_path))) {
+            return asset($this->photo_path);
+        }
+
+        return null;
+    }
 
     public function user(): BelongsTo
     {

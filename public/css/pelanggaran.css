@@ -172,14 +172,17 @@ button.v-subnav-link:focus-visible {
   color: #ffffff;
 }
 
-.v-btn-excel {
+.v-btn-excel,
+.v-btn-success {
   background: #15803d;
   color: #ffffff;
   border-color: #15803d;
 }
 
-.v-btn-excel:hover:not(:disabled) {
+.v-btn-excel:hover:not(:disabled),
+.v-btn-success:hover:not(:disabled) {
   background: #166534;
+  border-color: #166534;
   color: #ffffff;
 }
 
