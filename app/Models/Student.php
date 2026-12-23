@@ -17,8 +17,14 @@ class Student extends Model
         'nis',
         'nisn',
         'full_name',
+        'birth_place',
+        'birth_date',
         'gender',
         'status',
+    ];
+
+    protected $casts = [
+        'birth_date' => 'date',
     ];
 
     public function user(): BelongsTo
@@ -74,5 +80,24 @@ class Student extends Model
     public function violations(): HasMany
     {
         return $this->hasMany(StudentViolation::class);
+    }
+
+    public function classOfficers(): HasMany
+    {
+        return $this->hasMany(ClassOfficer::class);
+    }
+
+    /**
+     * Mengambil kelas aktif yang dipegang siswa sebagai PJ Kelas (jika ada).
+     */
+    public function managedClass(): ?SchoolClass
+    {
+        $officer = $this->classOfficers()
+            ->where('position', 'pj_kelas')
+            ->whereHas('schoolClass', fn ($q) => $q->where('is_active', true))
+            ->with('schoolClass.academicYear')
+            ->first();
+
+        return $officer?->schoolClass;
     }
 }

@@ -90,9 +90,9 @@ class ViolationCategoryController extends Controller
             ], 201);
         }
 
-        if ($request->input('redirect_to') === 'teacher.dashboard') {
+        if (in_array($request->input('redirect_to'), ['teacher.violations', 'teacher.dashboard'], true)) {
             return redirect()
-                ->to(route('teacher.dashboard', ['v_tab' => 'jenis']) . '#modulPelanggaranSiswa')
+                ->route('teacher.violations', ['v_tab' => 'jenis'])
                 ->with('status', $message);
         }
 
@@ -150,9 +150,9 @@ class ViolationCategoryController extends Controller
             ]);
         }
 
-        if ($request->input('redirect_to') === 'teacher.dashboard') {
+        if (in_array($request->input('redirect_to'), ['teacher.violations', 'teacher.dashboard'], true)) {
             return redirect()
-                ->to(route('teacher.dashboard', ['v_tab' => 'jenis']) . '#modulPelanggaranSiswa')
+                ->route('teacher.violations', ['v_tab' => 'jenis'])
                 ->with('status', $message);
         }
 
@@ -184,9 +184,9 @@ class ViolationCategoryController extends Controller
             ]);
         }
 
-        if ($request->input('redirect_to') === 'teacher.dashboard') {
+        if (in_array($request->input('redirect_to'), ['teacher.violations', 'teacher.dashboard'], true)) {
             return redirect()
-                ->to(route('teacher.dashboard', ['v_tab' => 'jenis']) . '#modulPelanggaranSiswa')
+                ->route('teacher.violations', ['v_tab' => 'jenis'])
                 ->with('status', $message);
         }
 
@@ -209,9 +209,9 @@ class ViolationCategoryController extends Controller
                 ], 422);
             }
 
-            if ($request->input('redirect_to') === 'teacher.dashboard') {
+            if (in_array($request->input('redirect_to'), ['teacher.violations', 'teacher.dashboard'], true)) {
                 return redirect()
-                    ->to(route('teacher.dashboard', ['v_tab' => 'jenis']) . '#modulPelanggaranSiswa')
+                    ->route('teacher.violations', ['v_tab' => 'jenis'])
                     ->withErrors(['category' => $errorMsg]);
             }
 
@@ -237,9 +237,9 @@ class ViolationCategoryController extends Controller
             ]);
         }
 
-        if ($request->input('redirect_to') === 'teacher.dashboard') {
+        if (in_array($request->input('redirect_to'), ['teacher.violations', 'teacher.dashboard'], true)) {
             return redirect()
-                ->to(route('teacher.dashboard', ['v_tab' => 'jenis']) . '#modulPelanggaranSiswa')
+                ->route('teacher.violations', ['v_tab' => 'jenis'])
                 ->with('status', $message);
         }
 

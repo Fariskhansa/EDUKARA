@@ -177,9 +177,9 @@ class StudentViolationController extends Controller
             ], 201);
         }
 
-        if ($request->input('redirect_to') === 'teacher.dashboard') {
+        if (in_array($request->input('redirect_to'), ['teacher.violations', 'teacher.dashboard'], true)) {
             return redirect()
-                ->to(route('teacher.dashboard', ['v_tab' => 'data']) . '#modulPelanggaranSiswa')
+                ->route('teacher.violations', ['v_tab' => 'data'])
                 ->with('status', $message);
         }
 
@@ -302,9 +302,9 @@ class StudentViolationController extends Controller
             ]);
         }
 
-        if ($request->input('redirect_to') === 'teacher.dashboard') {
+        if (in_array($request->input('redirect_to'), ['teacher.violations', 'teacher.dashboard'], true)) {
             return redirect()
-                ->to(route('teacher.dashboard', ['v_tab' => 'data']) . '#modulPelanggaranSiswa')
+                ->route('teacher.violations', ['v_tab' => 'data'])
                 ->with('status', $message);
         }
 

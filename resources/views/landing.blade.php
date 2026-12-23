@@ -34,9 +34,15 @@
               <i class="fa-solid fa-chalkboard-user"></i> Dashboard Guru
             </a>
           @elseif(Auth::user()->student)
-            <a href="{{ route('student.dashboard') }}" class="btn btn-login-nav">
-              <i class="fa-solid fa-gauge-high"></i> Dashboard Siswa
-            </a>
+            @if(Auth::user()->student->managedClass())
+              <a href="{{ route('pj.dashboard') }}" class="btn btn-login-nav">
+                <i class="fa-solid fa-clipboard-check"></i> Dashboard PJ Siswa
+              </a>
+            @else
+              <a href="{{ route('student.dashboard') }}" class="btn btn-login-nav">
+                <i class="fa-solid fa-gauge-high"></i> Dashboard Siswa
+              </a>
+            @endif
           @endif
         @else
           <a href="{{ route('student.login') }}" class="btn btn-login-nav">
@@ -73,6 +79,8 @@
             <a href="{{ route('admin.dashboard') }}" class="btn btn-primary">Buka Dashboard Admin</a>
           @elseif(Auth::user()->teacher)
             <a href="{{ route('teacher.dashboard') }}" class="btn btn-primary">Buka Dashboard Guru</a>
+          @elseif(Auth::user()->student && Auth::user()->student->managedClass())
+            <a href="{{ route('pj.dashboard') }}" class="btn btn-primary">Buka Dashboard PJ Siswa</a>
           @else
             <a href="{{ route('student.dashboard') }}" class="btn btn-primary">Buka Dashboard Siswa</a>
           @endif

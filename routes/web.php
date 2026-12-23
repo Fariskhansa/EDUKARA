@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\AdminTeacherController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\ParentAuthController;
 use App\Http\Controllers\ParentDashboardController;
+use App\Http\Controllers\PjStudentDashboardController;
 use App\Http\Controllers\StudentAuthController;
 use App\Http\Controllers\StudentDashboardController;
 use App\Http\Controllers\StudentViolationController;
@@ -40,17 +41,22 @@ Route::middleware('guest')->group(function () {
     Route::post('/login-guru', [TeacherAuthController::class, 'login'])->name('teacher.login.post');
 });
 
-// --- 3. Area Terproteksi Siswa ---
+// --- 3. Area Terproteksi Siswa & PJ Siswa ---
 Route::middleware(['auth', 'student.auth'])->group(function () {
     Route::get('/dashboard-siswa', [StudentDashboardController::class, 'index'])->name('student.dashboard');
+    Route::get('/dashboard-pj-siswa', [PjStudentDashboardController::class, 'index'])->name('pj.dashboard');
+    Route::post('/pj-siswa/absensi-kelas', [PjStudentDashboardController::class, 'storeClassAttendance'])->name('pj.attendance.store');
     Route::post('/absensi-siswa', [StudentDashboardController::class, 'submitAttendance'])->name('student.attendance.submit');
     Route::post('/izin-siswa', [StudentDashboardController::class, 'submitPermission'])->name('student.permission.submit');
+    Route::get('/siswa/import-template', [StudentDashboardController::class, 'downloadClassImportTemplate'])->name('student.import.template');
+    Route::post('/siswa/import-siswa', [StudentDashboardController::class, 'importClassStudents'])->name('student.import.store');
     Route::post('/logout', [StudentAuthController::class, 'logout'])->name('student.logout');
 });
 
 // --- 4. Area Terproteksi Guru & Wali Kelas ---
 Route::middleware(['auth', 'teacher.auth'])->group(function () {
     Route::get('/dashboard-guru', [TeacherDashboardController::class, 'index'])->name('teacher.dashboard');
+    Route::get('/dashboard-guru/pelanggaran', [TeacherDashboardController::class, 'violations'])->name('teacher.violations');
     Route::post('/guru/pemeriksaan-kelas', [TeacherDashboardController::class, 'storeClassInspection'])->name('teacher.attendance.inspect');
     Route::get('/guru/pemeriksaan-kelas/export', [TeacherDashboardController::class, 'exportClassInspection'])->name('teacher.attendance.export');
 });
@@ -135,6 +141,8 @@ Route::middleware(['auth', 'admin.auth'])->prefix('admin')->name('admin.')->grou
     // C. Manajemen Data Siswa
     Route::middleware('admin.auth:master.students')->group(function () {
         Route::get('/siswa', [AdminStudentController::class, 'index'])->name('students.index');
+        Route::get('/siswa/template-excel', [AdminStudentController::class, 'downloadTemplate'])->name('students.import-template');
+        Route::post('/siswa/import-excel', [AdminStudentController::class, 'importExcel'])->name('students.import');
         Route::post('/siswa', [AdminStudentController::class, 'store'])->name('students.store');
         Route::put('/siswa/{student}', [AdminStudentController::class, 'update'])->name('students.update');
         Route::delete('/siswa/{student}', [AdminStudentController::class, 'destroy'])->name('students.destroy');
@@ -144,6 +152,8 @@ Route::middleware(['auth', 'admin.auth'])->prefix('admin')->name('admin.')->grou
     // D. Manajemen Data Guru
     Route::middleware('admin.auth:master.teachers')->group(function () {
         Route::get('/guru', [AdminTeacherController::class, 'index'])->name('teachers.index');
+        Route::get('/guru/template-excel', [AdminTeacherController::class, 'downloadTemplate'])->name('teachers.import-template');
+        Route::post('/guru/import-excel', [AdminTeacherController::class, 'importExcel'])->name('teachers.import');
         Route::post('/guru', [AdminTeacherController::class, 'store'])->name('teachers.store');
         Route::put('/guru/{teacher}', [AdminTeacherController::class, 'update'])->name('teachers.update');
         Route::delete('/guru/{teacher}', [AdminTeacherController::class, 'destroy'])->name('teachers.destroy');
@@ -168,9 +178,11 @@ Route::middleware(['auth', 'admin.auth'])->prefix('admin')->name('admin.')->grou
         Route::post('/tahun-ajaran', [AdminClassController::class, 'storeAcademicYear'])->name('academic-years.store');
         Route::patch('/tahun-ajaran/{academicYear}/aktifkan', [AdminClassController::class, 'activateAcademicYear'])->name('academic-years.activate');
 
-        // G. Manajemen Penugasan (Wali Kelas & Guru Piket)
+        // G. Manajemen Penugasan (Wali Kelas, PJ Kelas & Guru Piket)
         Route::get('/penugasan', [AdminAssignmentController::class, 'index'])->name('assignments.index');
         Route::post('/penugasan/wali-kelas', [AdminAssignmentController::class, 'assignHomeroom'])->name('assignments.homeroom');
+        Route::post('/penugasan/pj-kelas', [AdminAssignmentController::class, 'assignClassOfficer'])->name('assignments.class-officer');
+        Route::delete('/penugasan/pj-kelas/{schoolClass}', [AdminAssignmentController::class, 'removeClassOfficer'])->name('assignments.class-officer.destroy');
         Route::post('/penugasan/guru-piket', [AdminAssignmentController::class, 'addDutyTeacher'])->name('assignments.duty.store');
         Route::delete('/penugasan/guru-piket/{teacher}', [AdminAssignmentController::class, 'removeDutyTeacher'])->name('assignments.duty.destroy');
     });

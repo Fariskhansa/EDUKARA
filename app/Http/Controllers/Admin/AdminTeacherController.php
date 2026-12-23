@@ -9,9 +9,11 @@ use App\Models\SchoolSetting;
 use App\Models\StudentViolation;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Services\TeacherExcelImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -131,6 +133,52 @@ class AdminTeacherController extends Controller
         return $request->expectsJson()
             ? response()->json(['message' => $msg])
             : redirect()->route('admin.teachers.index')->with('status', $msg);
+    }
+
+    public function downloadTemplate(TeacherExcelImportService $importService): Response
+    {
+        $binary = $importService->generateTemplateXlsx();
+        $filename = 'Template_Import_Guru.xlsx';
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    public function importExcel(Request $request, TeacherExcelImportService $importService): JsonResponse|RedirectResponse
+    {
+        $request->validate([
+            'excel_file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:5120'],
+        ], [
+            'excel_file.required' => 'Silakan pilih file Excel (.xlsx) atau CSV terlebih dahulu.',
+            'excel_file.mimes' => 'Format file harus .xlsx atau .csv.',
+            'excel_file.max' => 'Ukuran file maksimal 5 MB.',
+        ]);
+
+        try {
+            $result = $importService->importTeachers(
+                $request->file('excel_file'),
+                (int) Auth::id()
+            );
+        } catch (\Throwable $e) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : back()->withErrors(['excel_file' => $e->getMessage()]);
+        }
+
+        $msg = "Import data guru selesai: {$result['created']} guru baru ditambahkan, {$result['updated']} data guru diperbarui"
+            . ($result['failed'] > 0 ? ", {$result['failed']} catatan/baris dilewati." : '.');
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $msg, 'summary' => $result], 200);
+        }
+
+        return redirect()
+            ->route('admin.teachers.index')
+            ->with('status', $msg)
+            ->with('import_warnings', $result['errors']);
     }
 
     public function destroy(Request $request, Teacher $teacher): JsonResponse|RedirectResponse

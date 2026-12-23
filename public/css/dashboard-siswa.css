@@ -467,6 +467,10 @@ body.dashboard-body {
   align-items: stretch;
 }
 
+.action-cards-grid--4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
 .action-card {
   background: var(--color-surface, #ffffff);
   border: 1px solid var(--color-border, #e2e8f0);
@@ -1252,9 +1256,13 @@ body.dashboard-body {
     gap: 10px;
   }
 
-  /* Kartu ketiga mengambil 2 kolom agar seimbang */
+  /* Kartu ketiga mengambil 2 kolom agar seimbang (untuk 3 kartu) */
   .action-cards-grid .action-card:last-child {
     grid-column: span 2;
+  }
+
+  .action-cards-grid--4 .action-card:last-child {
+    grid-column: span 1;
   }
 
   .action-card {

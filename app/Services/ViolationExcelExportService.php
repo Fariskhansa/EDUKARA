@@ -226,6 +226,69 @@ class ViolationExcelExportService
         }
         $sheet2Cols = [8, 15, 28, 12, 20, 22];
 
+        // --- Build Sheet 3: Grafik Pelanggaran (Tabel Ringkasan Kategori + Native Bar & Pie Chart) ---
+        $categoryStats = [];
+        foreach ($violations as $item) {
+            $catName = trim((string) ($item->category?->name ?? 'Pelanggaran Tata Tertib'));
+            if ($catName === '') {
+                $catName = 'Pelanggaran Tata Tertib';
+            }
+            if (!isset($categoryStats[$catName])) {
+                $categoryStats[$catName] = ['label' => $catName, 'cases' => 0, 'points' => 0];
+            }
+            $categoryStats[$catName]['cases']++;
+            $categoryStats[$catName]['points'] += (int) $item->points;
+        }
+        $categoryItems = array_values($categoryStats);
+        usort($categoryItems, fn ($a, $b) => ($b['cases'] <=> $a['cases']) ?: ($b['points'] <=> $a['points']));
+
+        $sheet3Rows = [
+            [
+                'style' => 2,
+                'cells' => ["GRAFIK & RINGKASAN PELANGGARAN SISWA — EDUKARA {$upperSchoolName}"],
+            ],
+            [
+                'style' => 0,
+                'cells' => ['Periode Laporan', $periodLabel, $classLabel],
+            ],
+            ['style' => 0, 'cells' => []],
+            [
+                'style' => 1,
+                'cells' => ['Jenis Pelanggaran', 'Jumlah Kasus', 'Total Poin'],
+            ],
+        ];
+
+        $sheet3Merges = ['A1:C1'];
+        $sheet3Cols = [34, 16, 16];
+        $sheet3DrawingFiles = [];
+
+        if (empty($categoryItems)) {
+            $sheet3Rows[] = [
+                'style' => 3,
+                'cells' => ['Belum ada data pelanggaran untuk divisualisasikan pada filter ini.'],
+            ];
+            $sheet3Merges[] = 'A5:C5';
+        } else {
+            foreach ($categoryItems as $ci) {
+                $sheet3Rows[] = [
+                    'style' => 3,
+                    'cells' => [$ci['label'], (int) $ci['cases'], (int) $ci['points']],
+                ];
+            }
+
+            $chartStartRow = 5;
+            $chartEndRow = 4 + count($categoryItems);
+            $sheet3DrawingFiles = $this->buildViolationChartFiles(
+                sheetName: 'Grafik Pelanggaran',
+                categoryItems: $categoryItems,
+                startRow: $chartStartRow,
+                endRow: $chartEndRow,
+                classLabel: $classLabel,
+                periodLabel: $periodLabel,
+                sheetNumber: 3
+            );
+        }
+
         return $this->packageWorkbook([
             [
                 'name' => 'Laporan Pelanggaran',
@@ -239,7 +302,143 @@ class ViolationExcelExportService
                 'merges' => $sheet2Merges,
                 'cols' => $sheet2Cols,
             ],
+            [
+                'name' => 'Grafik Pelanggaran',
+                'rows' => $sheet3Rows,
+                'merges' => $sheet3Merges,
+                'cols' => $sheet3Cols,
+                'has_drawing' => !empty($sheet3DrawingFiles),
+                'drawing_files' => $sheet3DrawingFiles,
+            ],
         ]);
+    }
+
+    /**
+     * Membuat file relasi drawing, drawing1.xml, serta native OpenXML Bar Chart & Pie Chart untuk Sheet 3.
+     *
+     * @param  array<int, array{label: string, cases: int, points: int}>  $categoryItems
+     * @return array<string, string>
+     */
+    private function buildViolationChartFiles(
+        string $sheetName,
+        array $categoryItems,
+        int $startRow,
+        int $endRow,
+        string $classLabel,
+        string $periodLabel,
+        int $sheetNumber
+    ): array {
+        $esc = fn (string $v) => htmlspecialchars($v, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $formulaSheetRef = "'" . str_replace("'", "''", $sheetName) . "'";
+        $catFormula = "{$formulaSheetRef}!\$A\${$startRow}:\$A\${$endRow}";
+        $valFormula = "{$formulaSheetRef}!\$B\${$startRow}:\$B\${$endRow}";
+
+        $palette = ['B91C1C', 'D97706', '1E73BE', '7C3AED', '0284C7', '16A34A', '0F766E', 'DB2777'];
+        $ptCount = count($categoryItems);
+
+        $dPtsXml = '';
+        $strPtsXml = '';
+        $numPtsXml = '';
+        foreach ($categoryItems as $idx => $item) {
+            $color = $palette[$idx % count($palette)];
+            $dPtsXml .= "<c:dPt><c:idx val=\"{$idx}\"/><c:spPr><a:solidFill><a:srgbClr val=\"{$color}\"/></a:solidFill></c:spPr></c:dPt>";
+            $strPtsXml .= "<c:pt idx=\"{$idx}\"><c:v>{$esc($item['label'])}</c:v></c:pt>";
+            $numPtsXml .= "<c:pt idx=\"{$idx}\"><c:v>{$item['cases']}</c:v></c:pt>";
+        }
+
+        $barTitle = $esc("Grafik Batang Pelanggaran — {$classLabel} ({$periodLabel})");
+        $pieTitle = $esc("Proporsi Pelanggaran — {$classLabel} ({$periodLabel})");
+
+        $chart1Xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<c:lang val="id-ID"/>'
+            . '<c:chart>'
+            . '<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr b="1" sz="1200"/></a:pPr><a:r><a:rPr lang="id-ID" b="1" sz="1200"><a:solidFill><a:srgbClr val="092540"/></a:solidFill></a:rPr><a:t>' . $barTitle . '</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>'
+            . '<c:plotArea><c:layout/>'
+            . '<c:barChart>'
+            . '<c:barDir val="col"/>'
+            . '<c:grouping val="clustered"/>'
+            . '<c:varyColors val="1"/>'
+            . '<c:ser>'
+            . '<c:idx val="0"/><c:order val="0"/>'
+            . '<c:tx><c:v>Jumlah Kasus</c:v></c:tx>'
+            . $dPtsXml
+            . '<c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/></c:dLbls>'
+            . '<c:cat><c:strRef><c:f>' . $esc($catFormula) . '</c:f><c:strCache><c:ptCount val="' . $ptCount . '"/>' . $strPtsXml . '</c:strCache></c:strRef></c:cat>'
+            . '<c:val><c:numRef><c:f>' . $esc($valFormula) . '</c:f><c:numCache><c:formatCode>0</c:formatCode><c:ptCount val="' . $ptCount . '"/>' . $numPtsXml . '</c:numCache></c:numRef></c:val>'
+            . '</c:ser>'
+            . '<c:gapWidth val="80"/>'
+            . '<c:axId val="333333"/><c:axId val="444444"/>'
+            . '</c:barChart>'
+            . '<c:catAx><c:axId val="333333"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="444444"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>'
+            . '<c:valAx><c:axId val="444444"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/><c:numFmt formatCode="0" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="333333"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>'
+            . '</c:plotArea>'
+            . '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'
+            . '<c:plotVisOnly val="1"/>'
+            . '</c:chart>'
+            . '</c:chartSpace>';
+
+        $chart2Xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<c:lang val="id-ID"/>'
+            . '<c:chart>'
+            . '<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr b="1" sz="1200"/></a:pPr><a:r><a:rPr lang="id-ID" b="1" sz="1200"><a:solidFill><a:srgbClr val="092540"/></a:solidFill></a:rPr><a:t>' . $pieTitle . '</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>'
+            . '<c:plotArea><c:layout/>'
+            . '<c:pieChart>'
+            . '<c:varyColors val="1"/>'
+            . '<c:ser>'
+            . '<c:idx val="0"/><c:order val="0"/>'
+            . '<c:tx><c:v>Proporsi Pelanggaran</c:v></c:tx>'
+            . $dPtsXml
+            . '<c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="1"/><c:showSerName val="0"/><c:showPercent val="1"/><c:separator> - </c:separator></c:dLbls>'
+            . '<c:cat><c:strRef><c:f>' . $esc($catFormula) . '</c:f><c:strCache><c:ptCount val="' . $ptCount . '"/>' . $strPtsXml . '</c:strCache></c:strRef></c:cat>'
+            . '<c:val><c:numRef><c:f>' . $esc($valFormula) . '</c:f><c:numCache><c:formatCode>0</c:formatCode><c:ptCount val="' . $ptCount . '"/>' . $numPtsXml . '</c:numCache></c:numRef></c:val>'
+            . '</c:ser>'
+            . '</c:pieChart>'
+            . '</c:plotArea>'
+            . '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'
+            . '<c:plotVisOnly val="1"/>'
+            . '</c:chart>'
+            . '</c:chartSpace>';
+
+        $drawing1Xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+            . '<xdr:twoCellAnchor>'
+            . '<xdr:from><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
+            . '<xdr:to><xdr:col>11</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>19</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
+            . '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Grafik Batang Pelanggaran"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>'
+            . '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>'
+            . '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="rId1"/></a:graphicData></a:graphic>'
+            . '</xdr:graphicFrame><xdr:clientData/>'
+            . '</xdr:twoCellAnchor>'
+            . '<xdr:twoCellAnchor>'
+            . '<xdr:from><xdr:col>12</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
+            . '<xdr:to><xdr:col>18</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>19</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
+            . '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="3" name="Grafik Pie Pelanggaran"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>'
+            . '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>'
+            . '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="rId2"/></a:graphicData></a:graphic>'
+            . '</xdr:graphicFrame><xdr:clientData/>'
+            . '</xdr:twoCellAnchor>'
+            . '</xdr:wsDr>';
+
+        $drawingRelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/>'
+            . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart2.xml"/>'
+            . '</Relationships>';
+
+        $sheetRelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>'
+            . '</Relationships>';
+
+        return [
+            "xl/worksheets/_rels/sheet{$sheetNumber}.xml.rels" => $sheetRelsXml,
+            'xl/drawings/drawing1.xml' => $drawing1Xml,
+            'xl/drawings/_rels/drawing1.xml.rels' => $drawingRelsXml,
+            'xl/charts/chart1.xml' => $chart1Xml,
+            'xl/charts/chart2.xml' => $chart2Xml,
+        ];
     }
 
     /**
@@ -262,6 +461,8 @@ class ViolationExcelExportService
             . '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
 
         $sheetFiles = [];
+        $extraFiles = [];
+        $hasChartOverrides = false;
         foreach ($sheets as $idx => $sheet) {
             $sheetNumber = $idx + 1;
             $rId = 'rId' . $sheetNumber;
@@ -272,11 +473,26 @@ class ViolationExcelExportService
             $workbookSheetsXml .= '<sheet name="' . $esc($safeName) . '" sheetId="' . $sheetNumber . '" r:id="' . $rId . '"/>';
             $workbookRelsXml .= '<Relationship Id="' . $rId . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $sheetNumber . '.xml"/>';
 
+            $hasDrawing = !empty($sheet['has_drawing']) && !empty($sheet['drawing_files']);
             $sheetFiles["xl/worksheets/sheet{$sheetNumber}.xml"] = $this->buildWorksheetXml(
                 $sheet['rows'],
                 $sheet['merges'] ?? [],
-                $sheet['cols'] ?? []
+                $sheet['cols'] ?? [],
+                $hasDrawing
             );
+
+            if ($hasDrawing) {
+                $hasChartOverrides = true;
+                foreach ($sheet['drawing_files'] as $extraPath => $extraXml) {
+                    $extraFiles[$extraPath] = $extraXml;
+                }
+            }
+        }
+
+        if ($hasChartOverrides) {
+            $contentTypes .= '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'
+                . '<Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>'
+                . '<Override PartName="/xl/charts/chart2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>';
         }
 
         $contentTypes .= '</Types>';
@@ -340,6 +556,9 @@ class ViolationExcelExportService
         foreach ($sheetFiles as $path => $xmlContent) {
             $zip->addFromString($path, $xmlContent);
         }
+        foreach ($extraFiles as $path => $xmlContent) {
+            $zip->addFromString($path, $xmlContent);
+        }
 
         $zip->close();
         $binary = (string) file_get_contents($tmpFile);
@@ -348,7 +567,7 @@ class ViolationExcelExportService
         return $binary;
     }
 
-    private function buildWorksheetXml(array $rows, array $merges, array $colWidths): string
+    private function buildWorksheetXml(array $rows, array $merges, array $colWidths, bool $hasDrawing = false): string
     {
         $esc = fn (string $v) => htmlspecialchars($v, ENT_XML1 | ENT_QUOTES, 'UTF-8');
 
@@ -408,11 +627,16 @@ class ViolationExcelExportService
             $mergeXml .= '</mergeCells>';
         }
 
+        $wsOpen = $hasDrawing
+            ? '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            : '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . $wsOpen
             . $colsXml
             . '<sheetData>' . $rowsXml . '</sheetData>'
             . $mergeXml
+            . ($hasDrawing ? '<drawing r:id="rId1"/>' : '')
             . '</worksheet>';
     }
 }

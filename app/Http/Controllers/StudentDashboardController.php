@@ -8,10 +8,12 @@ use App\Models\AttendanceSubmission;
 use App\Models\ClassQrCode;
 use App\Models\SchoolClass;
 use App\Models\SchoolSetting;
+use App\Services\StudentExcelImportService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -33,10 +35,19 @@ class StudentDashboardController extends Controller
      * Memprioritaskan status absensi hari ini dan tindakan utama siswa,
      * dengan statistik serta profil sebagai informasi pendukung sekunder.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
         $user = Auth::user();
         $student = $user->student;
+        $hasStudentRole = $user->hasRole('siswa');
+        $pjClass = $student->managedClass();
+
+        if (!$hasStudentRole) {
+            if ($pjClass) {
+                return redirect()->route('pj.dashboard');
+            }
+            abort(403, 'Akun Anda tidak memiliki role Siswa untuk mengakses halaman Monitoring Siswa.');
+        }
 
         // Ambil kelas aktif siswa pada tahun ajaran berjalan
         $currentClass = $student->currentClass();
@@ -72,14 +83,31 @@ class StudentDashboardController extends Controller
             ->with('category')
             ->where('status', 'recorded')
             ->latest('occurred_at')
-            ->take(5)
+            ->take(20)
             ->get();
 
-        $attendanceCount = $student->submissions()->count();
-        $recentAttendance = $student->submissions()
+        $allAttendance = $student->submissions()
             ->latest('submitted_at')
-            ->take(5)
             ->get();
+
+        $attendanceSummary = [
+            'total' => $allAttendance->count(),
+            'hadir' => 0,
+            'terlambat' => 0,
+            'izin' => 0,
+            'sakit' => 0,
+            'alpa' => 0,
+        ];
+
+        foreach ($allAttendance as $sub) {
+            $effType = $this->resolveEffectiveType($sub);
+            if (isset($attendanceSummary[$effType])) {
+                $attendanceSummary[$effType]++;
+            }
+        }
+
+        $attendanceCount = $attendanceSummary['total'];
+        $recentAttendance = $allAttendance->take(30);
 
         // Sapaan waktu
         $hour = (int) $now->format('H');
@@ -93,50 +121,46 @@ class StudentDashboardController extends Controller
             $greetingTime = 'Selamat Malam';
         }
 
-        $schoolGps = $this->getSchoolGpsConfig();
-        $schoolProfile = SchoolSetting::schoolProfile();
-
         return view('student.dashboard', [
             'student' => $student,
             'user' => $user,
             'firstName' => $firstName,
             'currentClass' => $currentClass,
+            'pjClass' => $pjClass,
+            'hasStudentRole' => $hasStudentRole,
             'todaySubmission' => $todaySubmission,
+            'todayEffectiveType' => $todaySubmission ? $this->resolveEffectiveType($todaySubmission) : null,
             'currentDateFormatted' => $currentDateFormatted,
             'academicYearShort' => $academicYearShort,
             'violationsCount' => $violationsCount,
             'totalViolationPoints' => $totalViolationPoints,
             'recentViolations' => $recentViolations,
             'attendanceCount' => $attendanceCount,
+            'attendanceSummary' => $attendanceSummary,
             'recentAttendance' => $recentAttendance,
             'greetingTime' => $greetingTime,
-            'schoolConfig' => [
-                'name' => self::TEST_MODE_NEARBY_LOCATION ? 'AREA SEKITAR ANDA (MODE TEST — ' . $schoolProfile['name'] . ')' : $schoolProfile['name'],
-                'street' => $schoolProfile['address'],
-                'address' => self::TEST_MODE_NEARBY_LOCATION
-                    ? 'Mode Test Area Sekitar Aktif (Default: ' . $schoolProfile['address'] . ')'
-                    : $schoolProfile['address'],
-                'lat' => $schoolGps['lat'],
-                'lng' => $schoolGps['lng'],
-                'radius_m' => $schoolGps['radius_m'],
-                'late_cutoff' => substr(self::LATE_CUTOFF_TIME, 0, 5),
-                'test_mode_nearby' => self::TEST_MODE_NEARBY_LOCATION,
-                'server_time_iso' => $now->toIso8601String(),
-                'server_timestamp_ms' => $now->getTimestamp() * 1000,
-                'server_time_display' => $now->format('H:i:s'),
-            ],
         ]);
     }
 
     /**
-     * Memproses pengajuan absensi siswa dengan alur:
-     * 1. Ambil & validasi koordinat GPS terhadap lokasi SMAN Situraja.
-     * 2. Ambil waktu dari server (Asia/Jakarta).
-     * 3. Tentukan status kehadiran (<= 06:30 Hadir Tepat Waktu, > 06:30 Terlambat).
-     * 4. Simpan data presensi ke database.
+     * Memproses pengajuan absensi mandiri siswa (GPS + waktu server).
+     * Saat ini dinonaktifkan melalui setting 'attendance.self_checkin_enabled' karena absensi dicatat oleh PJ Siswa.
+     * Logika GPS & batas waktu tetap disimpan agar dapat diaktifkan kembali sewaktu-waktu.
      */
     public function submitAttendance(Request $request): JsonResponse|RedirectResponse
     {
+        $selfCheckinEnabled = filter_var(
+            SchoolSetting::get('attendance.self_checkin_enabled', false),
+            FILTER_VALIDATE_BOOLEAN
+        );
+
+        if (!$selfCheckinEnabled) {
+            $msg = 'Absensi mandiri siswa sedang dinonaktifkan. Pencatatan kehadiran dilakukan oleh PJ Siswa kelas Anda.';
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $msg], 403)
+                : redirect()->route('student.dashboard')->withErrors(['attendance' => $msg]);
+        }
+
         $validated = $request->validate([
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
@@ -297,167 +321,114 @@ class StudentDashboardController extends Controller
     }
 
     /**
-     * Memproses pengajuan Izin, Sakit, atau Dispensasi Lomba oleh siswa:
-     * - Sakit & Izin: cukup tanggal dan alasan (notes).
-     * - Dispensasi Lomba: tanggal, alasan (notes), dan wajib unggah file surat dispensasi.
+     * Fitur pengajuan izin, sakit, dan dispensasi mandiri di Dashboard Siswa telah dinonaktifkan.
+     * Ketidakhadiran dicatat oleh PJ Siswa atau Wali Kelas.
      */
     public function submitPermission(Request $request): JsonResponse|RedirectResponse
     {
-        $validated = $request->validate([
-            'permission_type' => ['required', 'in:sakit,izin,dispensasi'],
-            'date' => ['required', 'date'],
-            'notes' => ['required', 'string', 'max:500'],
-            'dispensation_file' => [
-                'required_if:permission_type,dispensasi',
-                'nullable',
-                'file',
-                'mimes:pdf,jpg,jpeg,png',
-                'max:5120',
-            ],
-        ], [
-            'permission_type.required' => 'Jenis pengajuan wajib dipilih.',
-            'date.required' => 'Tanggal pengajuan izin wajib diisi.',
-            'notes.required' => 'Alasan atau keterangan wajib diisi.',
-            'dispensation_file.required_if' => 'File surat dispensasi wajib diunggah untuk pengajuan Dispensasi Lomba.',
-            'dispensation_file.mimes' => 'File surat dispensasi harus berformat PDF, JPG, JPEG, atau PNG.',
-            'dispensation_file.max' => 'Ukuran file surat dispensasi maksimal 5 MB.',
-        ]);
-
-        $user = Auth::user();
-        $student = $user->student;
-        $now = Carbon::now('Asia/Jakarta');
-        $targetDate = Carbon::parse($validated['date'], 'Asia/Jakarta')->toDateString();
-
-        $attachmentPath = null;
-        if ($validated['permission_type'] === 'dispensasi' && $request->hasFile('dispensation_file')) {
-            $file = $request->file('dispensation_file');
-            $uploadDir = public_path('uploads/dispensasi');
-            if (!is_dir($uploadDir)) {
-                @mkdir($uploadDir, 0775, true);
-            }
-            $ext = strtolower($file->getClientOriginalExtension() ?: 'pdf');
-            $safeName = 'dispensasi_' . $student->nis . '_' . $targetDate . '_' . Str::random(8) . '.' . $ext;
-            $file->move($uploadDir, $safeName);
-            $attachmentPath = 'uploads/dispensasi/' . $safeName;
-        }
-
-        $attendanceType = $validated['permission_type'] === 'sakit' ? 'sakit' : 'izin';
-        $finalNotes = $validated['permission_type'] === 'dispensasi'
-            ? '[Dispensasi Lomba] ' . trim($validated['notes'])
-            : trim($validated['notes']);
-
-        $currentClass = $student->currentClass();
-        $classId = $currentClass ? $currentClass->id : (SchoolClass::first()?->id ?? 1);
-
-        $period = AttendancePeriod::where('is_active', true)->first()
-            ?? AttendancePeriod::firstOrCreate(
-                ['name' => 'Masuk'],
-                [
-                    'opens_at' => '06:00:00',
-                    'closes_at' => '12:00:00',
-                    'late_after' => self::LATE_CUTOFF_TIME,
-                    'active_days' => [1, 2, 3, 4, 5],
-                    'is_active' => true,
-                ]
-            );
-
-        $session = AttendanceSession::firstOrCreate(
-            [
-                'attendance_period_id' => $period->id,
-                'session_date' => $targetDate,
-            ],
-            [
-                'opens_at' => $targetDate . ' ' . ($period->opens_at ?? '06:00:00'),
-                'closes_at' => $targetDate . ' ' . ($period->closes_at ?? '12:00:00'),
-                'late_after' => $targetDate . ' ' . self::LATE_CUTOFF_TIME,
-                'status' => 'open',
-            ]
-        );
-
-        $qrCode = ClassQrCode::firstOrCreate(
-            [
-                'class_id' => $classId,
-                'is_active' => true,
-            ],
-            [
-                'token' => Str::random(32),
-                'generated_by' => $user->id,
-                'generated_at' => $now,
-            ]
-        );
-
-        $existing = AttendanceSubmission::where('student_id', $student->id)
-            ->whereDate('submitted_at', $targetDate)
-            ->latest('submitted_at')
-            ->first();
-
-        $submittedAt = $targetDate === $now->toDateString()
-            ? $now
-            : Carbon::parse($targetDate . ' 06:15:00', 'Asia/Jakarta');
-
-        if ($existing) {
-            $existing->update([
-                'class_id' => $classId,
-                'attendance_session_id' => $session->id,
-                'attendance_type' => $attendanceType,
-                'is_late' => false,
-                'status' => 'accepted',
-                'notes' => $finalNotes,
-                'attachment_path' => $attachmentPath ?? $existing->attachment_path,
-                'lock_version' => $existing->lock_version + 1,
-            ]);
-            $submission = $existing;
-        } else {
-            $submission = AttendanceSubmission::create([
-                'uuid' => (string) Str::uuid(),
-                'student_id' => $student->id,
-                'class_id' => $classId,
-                'attendance_session_id' => $session->id,
-                'class_qr_code_id' => $qrCode->id,
-                'submitted_at' => $submittedAt,
-                'latitude' => self::DEFAULT_LAT,
-                'longitude' => self::DEFAULT_LNG,
-                'gps_accuracy_m' => null,
-                'gps_captured_at_client' => $now,
-                'distance_from_school_m' => 0.0,
-                'street_name' => self::SCHOOL_STREET,
-                'address' => self::SCHOOL_ADDRESS,
-                'geofence_flag' => 'inside',
-                'attendance_type' => $attendanceType,
-                'is_late' => false,
-                'status' => 'accepted',
-                'notes' => $finalNotes,
-                'attachment_path' => $attachmentPath,
-                'lock_version' => 0,
-                'idempotency_key' => hash('sha256', $student->id . '|' . $targetDate . '|' . Str::uuid()),
-                'ip_address' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-            ]);
-        }
-
-        $typeLabels = [
-            'sakit' => 'Sakit',
-            'izin' => 'Izin Keperluan',
-            'dispensasi' => 'Dispensasi Lomba',
-        ];
-        $formattedDate = Carbon::parse($targetDate, 'Asia/Jakarta')->locale('id')->translatedFormat('d M Y');
-        $label = $typeLabels[$validated['permission_type']] ?? 'Izin';
-        $msg = "Pengajuan {$label} untuk tanggal {$formattedDate} berhasil dikirim dan tercatat di sistem.";
+        $msg = 'Fitur pengajuan surat izin, sakit, dan dispensasi di Dashboard Siswa telah dihapus. Ketidakhadiran dicatat melalui PJ Siswa atau Wali Kelas.';
 
         if ($request->expectsJson()) {
-            return response()->json([
-                'success' => true,
-                'message' => $msg,
-                'data' => [
-                    'id' => $submission->id,
-                    'attendance_type' => $submission->attendance_type,
-                    'notes' => $submission->notes,
-                    'attachment_path' => $submission->attachment_path,
-                ],
-            ], 201);
+            return response()->json(['success' => false, 'message' => $msg], 403);
         }
 
-        return redirect()->route('student.dashboard')->with('status', $msg);
+        return redirect()->route('student.dashboard')->withErrors(['permission' => $msg]);
+    }
+
+    /**
+     * Mengunduh template Excel import siswa khusus untuk kelas yang dipegang PJ Kelas.
+     */
+    public function downloadClassImportTemplate(StudentExcelImportService $importService): Response
+    {
+        $student = Auth::user()->student;
+        $pjClass = $student?->managedClass();
+
+        if (!$pjClass) {
+            abort(403, 'Akses ditolak. Hanya PJ Kelas yang dapat mengunduh template import data siswa.');
+        }
+
+        $binary = $importService->generateTemplateXlsx($pjClass);
+        $safeClass = preg_replace('/[^A-Za-z0-9\-_]/', '_', $pjClass->name);
+        $filename = "Template_Import_Siswa_{$safeClass}.xlsx";
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    /**
+     * Memproses upload Excel data siswa oleh PJ Kelas (terkunci ketat pada kelas yang ditugaskan).
+     */
+    public function importClassStudents(Request $request, StudentExcelImportService $importService): JsonResponse|RedirectResponse
+    {
+        $user = Auth::user();
+        $student = $user->student;
+        $pjClass = $student?->managedClass();
+
+        if (!$pjClass) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Akses ditolak. Hanya PJ Kelas yang berhak mengimpor data siswa.',
+                ], 403);
+            }
+            abort(403, 'Akses ditolak. Hanya PJ Kelas yang berhak mengimpor data siswa.');
+        }
+
+        $request->validate([
+            'excel_file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:5120'],
+        ], [
+            'excel_file.required' => 'Silakan pilih file Excel (.xlsx) atau CSV terlebih dahulu.',
+            'excel_file.mimes' => 'Format file harus .xlsx atau .csv.',
+            'excel_file.max' => 'Ukuran file maksimal 5 MB.',
+        ]);
+
+        try {
+            $result = $importService->importForClass(
+                $request->file('excel_file'),
+                $pjClass,
+                (int) $user->id,
+                'pj_kelas'
+            );
+        } catch (\Throwable $e) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : back()->withErrors(['excel_file' => $e->getMessage()]);
+        }
+
+        $msg = "Import data siswa kelas {$pjClass->name} oleh PJ Kelas berhasil: {$result['created']} siswa baru ditambahkan, {$result['updated']} data siswa diperbarui"
+            . (($result['guardians_linked'] ?? 0) > 0 ? ", {$result['guardians_linked']} orang tua otomatis terhubung" : '')
+            . ($result['failed'] > 0 ? ", {$result['failed']} baris dilewati." : '.');
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $msg, 'summary' => $result], 200);
+        }
+
+        return redirect()
+            ->route('pj.dashboard')
+            ->with('status', $msg)
+            ->with('import_warnings', $result['errors']);
+    }
+
+    /**
+     * Menentukan tipe status kehadiran efektif dari record AttendanceSubmission.
+     */
+    private function resolveEffectiveType(?AttendanceSubmission $sub): string
+    {
+        if (!$sub) {
+            return 'belum';
+        }
+
+        if (!empty($sub->attendance_type) && in_array($sub->attendance_type, ['hadir', 'terlambat', 'izin', 'sakit', 'alpa'], true)) {
+            return $sub->attendance_type;
+        }
+
+        if ($sub->status === 'rejected') {
+            return 'alpa';
+        }
+
+        return $sub->is_late ? 'terlambat' : 'hadir';
     }
 
     /**

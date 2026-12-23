@@ -85,16 +85,17 @@ class AdminUserController extends Controller
 
         $role = Role::findOrFail((int) $validated['role_id']);
 
-        if ($role->name === 'siswa' && empty($validated['nis'])) {
-            return back()->withInput()->withErrors(['nis' => 'NIS wajib diisi saat membuat akun dengan role Siswa.']);
+        if (in_array($role->name, ['siswa', 'pj_siswa'], true) && empty($validated['nis'])) {
+            return back()->withInput()->withErrors(['nis' => 'NIS wajib diisi saat membuat akun dengan role Siswa / PJ Siswa.']);
         }
         if (in_array($role->name, ['guru', 'wakasek_kurikulum', 'wakasek_kesiswaan', 'kepala_sekolah'], true) && empty($validated['nip'])) {
             return back()->withInput()->withErrors(['nip' => 'NIP wajib diisi saat membuat akun Guru / Pimpinan Sekolah.']);
         }
 
         $user = DB::transaction(function () use ($validated, $role) {
+            $isStudentRole = in_array($role->name, ['siswa', 'pj_siswa'], true);
             $rawPassword = null;
-            if ($role->name !== 'siswa') {
+            if (!$isStudentRole) {
                 $defaultPass = $role->name === 'admin_sistem' ? 'admin123' : 'situraja123';
                 $rawPassword = !empty($validated['password']) ? (string) $validated['password'] : $defaultPass;
             }
@@ -112,7 +113,16 @@ class AdminUserController extends Controller
                 'assigned_at' => now(),
             ]);
 
-            if ($role->name === 'siswa') {
+            if ($role->name === 'pj_siswa') {
+                $siswaRoleId = Role::where('name', 'siswa')->value('id');
+                if ($siswaRoleId) {
+                    $created->roles()->syncWithoutDetaching([
+                        $siswaRoleId => ['assigned_by' => Auth::id(), 'assigned_at' => now()],
+                    ]);
+                }
+            }
+
+            if ($isStudentRole) {
                 Student::create([
                     'user_id' => $created->id,
                     'nis' => trim((string) $validated['nis']),
@@ -245,7 +255,7 @@ class AdminUserController extends Controller
 
     public function resetCredentials(Request $request, User $user): JsonResponse|RedirectResponse
     {
-        if ($user->hasRole('siswa') && !$user->hasRole(['guru', 'admin_sistem', 'wakasek_kurikulum', 'wakasek_kesiswaan', 'kepala_sekolah'])) {
+        if ($user->hasRole(['siswa', 'pj_siswa']) && !$user->hasRole(['guru', 'admin_sistem', 'wakasek_kurikulum', 'wakasek_kesiswaan', 'kepala_sekolah'])) {
             $user->update(['password' => null]);
             ActivityLog::record('admin.user.reset_credentials', Auth::id(), $user, ['method' => 'nis_only']);
             $msg = "Kredensial siswa '{$user->name}' disinkronkan (login menggunakan NIS tanpa password).";

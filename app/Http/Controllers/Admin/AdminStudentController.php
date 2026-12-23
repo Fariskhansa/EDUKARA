@@ -10,9 +10,11 @@ use App\Models\Role;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\StudentExcelImportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -58,14 +60,19 @@ class AdminStudentController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse|RedirectResponse
+    public function store(Request $request, StudentExcelImportService $importService): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
             'nis' => ['required', 'string', 'max:20', 'regex:/^[0-9]+$/', Rule::unique('students', 'nis')],
             'nisn' => ['nullable', 'string', 'max:20', Rule::unique('students', 'nisn')],
             'full_name' => ['required', 'string', 'max:255'],
+            'birth_place' => ['nullable', 'string', 'max:120'],
+            'birth_date' => ['nullable', 'date'],
             'gender' => ['required', 'in:L,P'],
             'class_id' => ['nullable', 'integer', 'exists:classes,id'],
+            'guardian_name' => ['nullable', 'string', 'max:255'],
+            'guardian_phone' => ['nullable', 'string', 'max:30'],
+            'guardian_relationship' => ['nullable', 'in:ayah,ibu,wali,lainnya'],
         ], [
             'nis.required' => 'NIS wajib diisi.',
             'nis.regex' => 'NIS hanya boleh berisi angka.',
@@ -73,7 +80,7 @@ class AdminStudentController extends Controller
             'full_name.required' => 'Nama lengkap siswa wajib diisi.',
         ]);
 
-        $student = DB::transaction(function () use ($validated) {
+        $student = DB::transaction(function () use ($validated, $importService) {
             // Siswa login menggunakan NIS tanpa password sesuai kebijakan EDUKARA
             $user = User::create([
                 'name' => trim($validated['full_name']),
@@ -93,6 +100,8 @@ class AdminStudentController extends Controller
                 'nis' => trim($validated['nis']),
                 'nisn' => !empty($validated['nisn']) ? trim($validated['nisn']) : null,
                 'full_name' => trim($validated['full_name']),
+                'birth_place' => !empty($validated['birth_place']) ? trim($validated['birth_place']) : null,
+                'birth_date' => !empty($validated['birth_date']) ? $validated['birth_date'] : null,
                 'gender' => $validated['gender'],
                 'status' => 'aktif',
             ]);
@@ -107,32 +116,51 @@ class AdminStudentController extends Controller
                 ]);
             }
 
+            if (!empty($validated['guardian_name']) && trim($validated['guardian_name']) !== '') {
+                $importService->linkGuardianToStudent(
+                    $created,
+                    $validated['guardian_name'],
+                    $validated['guardian_phone'] ?? null,
+                    $validated['guardian_relationship'] ?? 'wali',
+                    (int) Auth::id()
+                );
+            }
+
             ActivityLog::record('admin.student.created', Auth::id(), $created, ['nis' => $created->nis]);
 
             return $created;
         });
 
-        $msg = "Data siswa '{$student->full_name}' (NIS: {$student->nis}) dan akun login NIS berhasil dibuat.";
+        $guardianLinked = !empty($validated['guardian_name']) && trim($validated['guardian_name']) !== '';
+        $msg = "Data siswa '{$student->full_name}' (NIS: {$student->nis}) dan akun login NIS berhasil dibuat"
+            . ($guardianLinked ? ' serta otomatis terhubung ke Manajemen Orang Tua.' : '.');
         return $request->expectsJson()
-            ? response()->json(['message' => $msg, 'student' => $student], 201)
+            ? response()->json(['message' => $msg, 'student' => $student->load('guardians')], 201)
             : redirect()->route('admin.students.index')->with('status', $msg);
     }
 
-    public function update(Request $request, Student $student): JsonResponse|RedirectResponse
+    public function update(Request $request, Student $student, StudentExcelImportService $importService): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
             'nis' => ['required', 'string', 'max:20', 'regex:/^[0-9]+$/', Rule::unique('students', 'nis')->ignore($student->id)],
             'nisn' => ['nullable', 'string', 'max:20', Rule::unique('students', 'nisn')->ignore($student->id)],
             'full_name' => ['required', 'string', 'max:255'],
+            'birth_place' => ['nullable', 'string', 'max:120'],
+            'birth_date' => ['nullable', 'date'],
             'gender' => ['required', 'in:L,P'],
             'status' => ['required', 'in:aktif,lulus,pindah,nonaktif'],
+            'guardian_name' => ['nullable', 'string', 'max:255'],
+            'guardian_phone' => ['nullable', 'string', 'max:30'],
+            'guardian_relationship' => ['nullable', 'in:ayah,ibu,wali,lainnya'],
         ]);
 
-        DB::transaction(function () use ($student, $validated) {
+        DB::transaction(function () use ($student, $validated, $importService) {
             $student->update([
                 'nis' => trim($validated['nis']),
                 'nisn' => !empty($validated['nisn']) ? trim($validated['nisn']) : null,
                 'full_name' => trim($validated['full_name']),
+                'birth_place' => !empty($validated['birth_place']) ? trim($validated['birth_place']) : null,
+                'birth_date' => !empty($validated['birth_date']) ? $validated['birth_date'] : null,
                 'gender' => $validated['gender'],
                 'status' => $validated['status'],
             ]);
@@ -142,6 +170,16 @@ class AdminStudentController extends Controller
                     'name' => $student->full_name,
                     'is_active' => $student->status === 'aktif',
                 ]);
+            }
+
+            if (!empty($validated['guardian_name']) && trim($validated['guardian_name']) !== '') {
+                $importService->linkGuardianToStudent(
+                    $student,
+                    $validated['guardian_name'],
+                    $validated['guardian_phone'] ?? null,
+                    $validated['guardian_relationship'] ?? 'wali',
+                    (int) Auth::id()
+                );
             }
 
             ActivityLog::record('admin.student.updated', Auth::id(), $student, ['status' => $student->status]);
@@ -183,6 +221,64 @@ class AdminStudentController extends Controller
             : redirect()->route('admin.students.index')->with('status', $msg);
     }
 
+    public function downloadTemplate(Request $request, StudentExcelImportService $importService): Response
+    {
+        $schoolClass = $request->filled('class_id')
+            ? SchoolClass::find((int) $request->input('class_id'))
+            : null;
+
+        $binary = $importService->generateTemplateXlsx($schoolClass);
+        $suffix = $schoolClass ? ('_' . preg_replace('/[^A-Za-z0-9\-_]/', '_', $schoolClass->name)) : '';
+        $filename = "Template_Import_Siswa{$suffix}.xlsx";
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    public function importExcel(Request $request, StudentExcelImportService $importService): JsonResponse|RedirectResponse
+    {
+        $validated = $request->validate([
+            'class_id' => ['required', 'integer', 'exists:classes,id'],
+            'excel_file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:5120'],
+        ], [
+            'class_id.required' => 'Pilih kelas tujuan import terlebih dahulu.',
+            'excel_file.required' => 'Silakan pilih file Excel (.xlsx) atau CSV terlebih dahulu.',
+            'excel_file.mimes' => 'Format file harus .xlsx atau .csv.',
+            'excel_file.max' => 'Ukuran file maksimal 5 MB.',
+        ]);
+
+        $schoolClass = SchoolClass::findOrFail((int) $validated['class_id']);
+
+        try {
+            $result = $importService->importForClass(
+                $request->file('excel_file'),
+                $schoolClass,
+                (int) Auth::id(),
+                'admin'
+            );
+        } catch (\Throwable $e) {
+            return $request->expectsJson()
+                ? response()->json(['message' => $e->getMessage()], 422)
+                : back()->withErrors(['excel_file' => $e->getMessage()]);
+        }
+
+        $msg = "Import data siswa kelas {$schoolClass->name} selesai: {$result['created']} siswa baru ditambahkan, {$result['updated']} data siswa diperbarui"
+            . (($result['guardians_linked'] ?? 0) > 0 ? ", {$result['guardians_linked']} orang tua otomatis terhubung" : '')
+            . ($result['failed'] > 0 ? ", {$result['failed']} baris dilewati." : '.');
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $msg, 'summary' => $result], 200);
+        }
+
+        return redirect()
+            ->route('admin.students.index', ['class_id' => $schoolClass->id])
+            ->with('status', $msg)
+            ->with('import_warnings', $result['errors']);
+    }
+
     public function destroy(Request $request, Student $student): JsonResponse|RedirectResponse
     {
         $hasHistory = $student->submissions()->exists() || $student->violations()->exists();
@@ -197,6 +293,7 @@ class AdminStudentController extends Controller
         DB::transaction(function () use ($student, $name) {
             $user = $student->user;
             $student->guardians()->detach();
+            $student->classOfficers()->delete();
             $student->enrollments()->delete();
 
             ActivityLog::record('admin.student.deleted', Auth::id(), $student, [
@@ -216,9 +313,9 @@ class AdminStudentController extends Controller
                     $user->roles()->detach();
                     $user->delete();
                 } else {
-                    $siswaRoleId = Role::where('name', 'siswa')->value('id');
-                    if ($siswaRoleId) {
-                        $user->roles()->detach($siswaRoleId);
+                    $studentRoleIds = Role::whereIn('name', ['siswa', 'pj_siswa'])->pluck('id')->all();
+                    if (!empty($studentRoleIds)) {
+                        $user->roles()->detach($studentRoleIds);
                     }
                 }
             }

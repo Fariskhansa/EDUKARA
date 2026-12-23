@@ -18,9 +18,11 @@ class StudentAuthController extends Controller
      */
     public function showLoginForm(): View|RedirectResponse
     {
-        // Jika sudah login sebagai siswa aktif, langsung arahkan ke dashboard
+        // Jika sudah login sebagai siswa aktif, arahkan ke dashboard sesuai status PJ Siswa
         if (Auth::check() && Auth::user()->student) {
-            return redirect()->route('student.dashboard');
+            return Auth::user()->student->managedClass()
+                ? redirect()->route('pj.dashboard')
+                : redirect()->route('student.dashboard');
         }
 
         return view('auth.login-siswa');
@@ -127,7 +129,9 @@ class StudentAuthController extends Controller
         // 8. Regenerasi Session ID untuk mencegah serangan Session Fixation
         $request->session()->regenerate();
 
-        return redirect()->intended(route('student.dashboard'))->with('status', 'Selamat datang, ' . $student->full_name . '!');
+        $targetRoute = $student->managedClass() ? route('pj.dashboard') : route('student.dashboard');
+
+        return redirect()->intended($targetRoute)->with('status', 'Selamat datang, ' . $student->full_name . '!');
     }
 
     /**

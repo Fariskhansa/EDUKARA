@@ -25,7 +25,7 @@
         <div>
           <span class="v-page-kicker"><i class="fa-solid fa-user-check"></i> Penugasan Operasional Sekolah</span>
           <h1 class="v-page-title">Manajemen Penugasan</h1>
-          <p class="v-page-subtitle">Atur penugasan Wali Kelas dan Guru Piket untuk mendukung operasional harian sekolah.</p>
+          <p class="v-page-subtitle">Atur penugasan Wali Kelas, PJ Siswa (absensi harian &amp; import data siswa per kelas), dan Guru Piket.</p>
         </div>
       </div>
 
@@ -73,11 +73,71 @@
         </div>
       </section>
 
-      <!-- 2. PENUGASAN GURU PIKET -->
+      <!-- 2. PENUGASAN PJ SISWA (ABSENSI HARIAN & IMPORT DATA SISWA PER KELAS) -->
       <section class="v-card">
         <div class="v-card-head">
           <div>
-            <h2 class="v-card-title"><i class="fa-solid fa-clipboard-user"></i> 2. Penugasan Guru Piket</h2>
+            <h2 class="v-card-title"><i class="fa-solid fa-user-graduate"></i> 2. Penugasan PJ Siswa (Absensi Harian &amp; Import Siswa per Kelas)</h2>
+            <p class="v-card-desc">Tetapkan 1 siswa perwakilan per kelas sebagai <strong>PJ Siswa</strong>. Siswa tersebut otomatis memperoleh role <code>pj_siswa</code> untuk mencatat absensi harian kelas (default semua hadir, tandai yang tidak hadir) dan mengimpor Excel data siswa khusus kelasnya.</p>
+          </div>
+        </div>
+
+        <form action="{{ route('admin.assignments.class-officer') }}" method="POST" class="v-filter-grid v-filter-grid--3" style="margin-bottom:18px;">
+          @csrf
+          <div class="v-field">
+            <label for="pjClassSelect" class="v-label">Pilih Kelas *</label>
+            <select id="pjClassSelect" name="class_id" class="v-select" required>
+              @foreach($classes as $c)<option value="{{ $c->id }}">{{ $c->name }} ({{ $c->academicYear?->name ?? '-' }})</option>@endforeach
+            </select>
+          </div>
+          <div class="v-field">
+            <label for="pjStudentSelect" class="v-label">Pilih Siswa PJ Siswa *</label>
+            <select id="pjStudentSelect" name="student_id" class="v-select" required>
+              <option value="">-- Pilih Siswa di Kelas Tersebut --</option>
+            </select>
+          </div>
+          <div class="v-filter-actions">
+            <button type="submit" class="v-btn v-btn-primary">Tetapkan PJ Siswa</button>
+          </div>
+        </form>
+
+        <div class="v-table-wrap">
+          <table class="v-table">
+            <thead><tr><th>Kelas</th><th>PJ Siswa Saat Ini</th><th style="width:120px;">Aksi</th></tr></thead>
+            <tbody>
+              @foreach($classes as $c)
+                @php $pj = $c->officers->first()?->student; @endphp
+                <tr>
+                  <td><strong>{{ $c->name }}</strong></td>
+                  <td>
+                    @if($pj)
+                      <strong>{{ $pj->full_name }}</strong> <span style="color:#64748b;font-size:0.82rem;">(NIS: {{ $pj->nis }})</span>
+                    @else
+                      <span style="color:#64748b;">Belum Ditugaskan</span>
+                    @endif
+                  </td>
+                  <td>
+                    @if($pj)
+                      <form action="{{ route('admin.assignments.class-officer.destroy', $c->id) }}" method="POST" onsubmit="return confirm('Cabut penugasan PJ Siswa Kelas {{ $c->name }}?');">
+                        @csrf @method('DELETE')
+                        <button type="submit" class="v-btn v-btn-danger-outline v-btn-sm">Cabut</button>
+                      </form>
+                    @else
+                      <span style="color:#94a3b8;font-size:0.8rem;">-</span>
+                    @endif
+                  </td>
+                </tr>
+              @endforeach
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3. PENUGASAN GURU PIKET -->
+      <section class="v-card">
+        <div class="v-card-head">
+          <div>
+            <h2 class="v-card-title"><i class="fa-solid fa-clipboard-user"></i> 3. Penugasan Guru Piket</h2>
             <p class="v-card-desc">Atur daftar guru yang mendapatkan penugasan sebagai Guru Piket.</p>
           </div>
         </div>
@@ -128,3 +188,35 @@
   </main>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const studentsByClass = @json($studentsByClass);
+  const classSel = document.getElementById('pjClassSelect');
+  const studentSel = document.getElementById('pjStudentSelect');
+  if (!classSel || !studentSel) return;
+
+  function renderStudents() {
+    const list = studentsByClass[classSel.value] || [];
+    studentSel.innerHTML = '';
+    if (list.length === 0) {
+      const op = document.createElement('option');
+      op.value = '';
+      op.textContent = '-- Belum ada siswa di kelas ini (tambahkan minimal 1 siswa dulu) --';
+      studentSel.appendChild(op);
+      return;
+    }
+    list.forEach(st => {
+      const op = document.createElement('option');
+      op.value = st.id;
+      op.textContent = st.full_name + ' (NIS: ' + st.nis + ')';
+      studentSel.appendChild(op);
+    });
+  }
+
+  classSel.addEventListener('change', renderStudents);
+  renderStudents();
+});
+</script>
+@endpush

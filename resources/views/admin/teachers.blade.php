@@ -17,6 +17,22 @@
       @if(session('status'))
         <div class="v-alert v-alert--success" role="status"><i class="fa-solid fa-circle-check"></i><div>{{ session('status') }}</div></div>
       @endif
+      @if(session('import_warnings') && count(session('import_warnings')) > 0)
+        <div class="v-alert v-alert--danger" role="alert">
+          <i class="fa-solid fa-circle-exclamation"></i>
+          <div>
+            <strong>Catatan Baris yang Dilewati Saat Import:</strong>
+            <ul style="margin:6px 0 0;padding-left:18px;font-size:0.82rem;">
+              @foreach(array_slice(session('import_warnings'), 0, 10) as $warn)
+                <li>{{ $warn }}</li>
+              @endforeach
+              @if(count(session('import_warnings')) > 10)
+                <li><em>...dan {{ count(session('import_warnings')) - 10 }} catatan lainnya.</em></li>
+              @endif
+            </ul>
+          </div>
+        </div>
+      @endif
       @if($errors->any())
         <div class="v-alert v-alert--danger" role="alert"><i class="fa-solid fa-triangle-exclamation"></i><div><ul style="margin:0;padding-left:18px;">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div></div>
       @endif
@@ -25,9 +41,10 @@
         <div>
           <span class="v-page-kicker"><i class="fa-solid fa-chalkboard-user"></i> Master Pendidik</span>
           <h1 class="v-page-title">Manajemen Data Guru</h1>
-          <p class="v-page-subtitle">Kelola identitas pendidik terhubung ke akun User untuk akses Portal Guru, Wali Kelas, dan Penugasan.</p>
+          <p class="v-page-subtitle">Kelola identitas pendidik secara massal melalui import Excel maupun tambah manual untuk akses Portal Guru, Wali Kelas, dan Penugasan.</p>
         </div>
         <div class="v-head-actions">
+          <button type="button" class="v-btn v-btn-success" id="btnImportTeacher"><i class="fa-solid fa-file-excel"></i><span>Import Excel Guru</span></button>
           <button type="button" class="v-btn v-btn-primary" id="btnAddTeacher"><i class="fa-solid fa-plus"></i><span>Tambah Guru</span></button>
         </div>
       </div>
@@ -104,6 +121,40 @@
   </main>
 </div>
 
+<!-- Modal Import Excel Data Guru -->
+<div class="v-modal-backdrop" id="importTeacherModal" role="dialog" aria-modal="true">
+  <div class="v-modal-dialog">
+    <div class="v-modal-header"><h2 class="v-modal-title"><i class="fa-solid fa-file-excel"></i><span>Import Data Guru</span></h2><button type="button" class="v-modal-close" data-close>&times;</button></div>
+    <form action="{{ route('admin.teachers.import') }}" method="POST" enctype="multipart/form-data">
+      @csrf
+      <div class="v-modal-body">
+        <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 14px;font-size:0.82rem;color:#14532d;line-height:1.5;">
+          <strong>Panduan Import Excel:</strong>
+          <ul style="margin:6px 0 8px;padding-left:18px;">
+            <li>Unduh template Excel, lalu isi daftar guru (<strong>NIP, Nama Lengkap &amp; Gelar, Email, Nomor Telepon, Jabatan / Role, Password Awal</strong>).</li>
+            <li>Kolom <strong>Jabatan / Role</strong> bersifat opsional: <em>Guru</em>, <em>Wakasek Kesiswaan</em>, <em>Wakasek Kurikulum</em>, atau <em>Kepala Sekolah</em> (default: <em>Guru</em>).</li>
+            <li>Password default akun guru baru adalah <code>situraja123</code> (jika kolom Password Awal dikosongkan). Guru yang sudah ada akan tetap menyimpan password lamanya kecuali diisi baru.</li>
+            <li>Mendukung file <code>.xlsx</code> maupun <code>.csv</code>. Jika NIP sudah terdaftar, data guru akan <strong>diperbarui otomatis</strong> tanpa membuat duplikat.</li>
+          </ul>
+          <a href="{{ route('admin.teachers.import-template') }}" id="btnDownloadTeacherTemplate" class="v-btn v-btn-outline v-btn-sm" style="background:#ffffff;color:#15803d;border-color:#86efac;">
+            <i class="fa-solid fa-download"></i><span>Unduh Template Excel (.xlsx)</span>
+          </a>
+        </div>
+
+        <div class="v-field">
+          <label for="impTeacherExcelFile" class="v-label">File Excel / CSV Data Guru *</label>
+          <input type="file" id="impTeacherExcelFile" name="excel_file" class="v-input" accept=".xlsx,.csv" required>
+          <span class="v-search-hint">Format: .xlsx atau .csv (maksimal 5 MB).</span>
+        </div>
+      </div>
+      <div class="v-modal-footer">
+        <button type="button" class="v-btn v-btn-outline" data-close>Batal</button>
+        <button type="submit" class="v-btn v-btn-success"><i class="fa-solid fa-upload"></i><span>Mulai Import Guru</span></button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- Modal Tambah Guru -->
 <div class="v-modal-backdrop" id="addTeacherModal" role="dialog" aria-modal="true">
   <div class="v-modal-dialog">
@@ -162,11 +213,16 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-  const modals = ['addTeacherModal', 'editTeacherModal', 'detailTeacherModal'].map(id => document.getElementById(id));
+  const importModal = document.getElementById('importTeacherModal');
+  const addModal = document.getElementById('addTeacherModal');
+  const editModal = document.getElementById('editTeacherModal');
+  const detailModal = document.getElementById('detailTeacherModal');
+  const modals = [importModal, addModal, editModal, detailModal].filter(Boolean);
   const closeAll = () => modals.forEach(m => m.classList.remove('is-open'));
   document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeAll));
   modals.forEach(m => m.addEventListener('click', e => { if (e.target === m) closeAll(); }));
-  document.getElementById('btnAddTeacher')?.addEventListener('click', () => modals[0].classList.add('is-open'));
+  document.getElementById('btnImportTeacher')?.addEventListener('click', () => importModal?.classList.add('is-open'));
+  document.getElementById('btnAddTeacher')?.addEventListener('click', () => addModal?.classList.add('is-open'));
   document.querySelectorAll('.btn-edit-teacher').forEach(btn => btn.addEventListener('click', () => {
     document.getElementById('editTeacherForm').action = @json(url('/admin/guru')) + '/' + btn.dataset.id;
     document.getElementById('etNip').value = btn.dataset.nip || '';
@@ -174,7 +230,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('etEmail').value = btn.dataset.email || '';
     document.getElementById('etPhone').value = btn.dataset.phone || '';
     document.getElementById('etActive').value = btn.dataset.active || '1';
-    modals[1].classList.add('is-open');
+    editModal?.classList.add('is-open');
   }));
   document.querySelectorAll('.btn-detail-teacher').forEach(btn => btn.addEventListener('click', () => {
     document.getElementById('dtName').textContent = btn.dataset.name;
@@ -183,7 +239,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('dtPhone').textContent = btn.dataset.phone;
     document.getElementById('dtRoles').textContent = btn.dataset.roles;
     document.getElementById('dtHomeroom').textContent = btn.dataset.homeroom;
-    modals[2].classList.add('is-open');
+    detailModal?.classList.add('is-open');
   }));
 });
 </script>

@@ -18,7 +18,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 ? '/admin'
                 : ($request->user()?->teacher
                     ? '/dashboard-guru'
-                    : ($request->user()?->hasPermission('violation.view') ? '/pelanggaran/dashboard' : '/dashboard-siswa'))
+                    : ($request->user()?->hasPermission('violation.view')
+                        ? '/pelanggaran/dashboard'
+                        : ($request->user()?->student?->managedClass() ? '/dashboard-pj-siswa' : '/dashboard-siswa')))
         );
         $middleware->alias([
             'student.auth' => \App\Http\Middleware\EnsureUserIsStudent::class,

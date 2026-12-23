@@ -3,10 +3,6 @@
      Tab: Data & Pencatatan | Laporan & Rekap | Grafik & Analitik | Jenis Pelanggaran
      ============================================================ --}}
 @php
-  $vKeepParams = array_filter([
-      'class_id' => request('class_id'),
-      'date' => request('date'),
-  ]);
   $vHasFilter = $vFilters['search'] || $vFilters['start_date'] || $vFilters['end_date'] || $vFilters['class_id'];
   $vExportParams = array_filter([
       'start_date' => $vFilters['start_date'],
@@ -46,17 +42,14 @@
       @if($canExportViolation)
         <a href="{{ route('violations.report.export', $vExportParams) }}" class="v-btn v-btn-excel" id="btnExportViolationExcel">
           <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
-          <span>Ekspor Excel Pelanggaran (.xlsx)</span>
+          <span>Ekspor Excel + Grafik (.xlsx)</span>
         </a>
       @endif
     </div>
   </div>
 
   <!-- Filter Pelanggaran -->
-  <form action="{{ route('teacher.dashboard') }}#modulPelanggaranSiswa" method="GET" class="v-filter-grid" style="margin-bottom:18px;" id="violationFilterForm">
-    @foreach($vKeepParams as $kName => $kVal)
-      <input type="hidden" name="{{ $kName }}" value="{{ $kVal }}">
-    @endforeach
+  <form action="{{ route('teacher.violations') }}" method="GET" class="v-filter-grid" style="margin-bottom:18px;" id="violationFilterForm">
     <input type="hidden" name="v_tab" id="vTabInput" value="{{ $vTab }}">
 
     <div class="v-field">
@@ -86,7 +79,7 @@
         <span>Terapkan</span>
       </button>
       @if($vHasFilter)
-        <a href="{{ route('teacher.dashboard', array_merge($vKeepParams, ['v_tab' => $vTab])) }}#modulPelanggaranSiswa" class="v-btn v-btn-outline" title="Reset Filter Pelanggaran">
+        <a href="{{ route('teacher.violations', ['v_tab' => $vTab]) }}" class="v-btn v-btn-outline" title="Reset Filter Pelanggaran">
           <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
         </a>
       @endif
@@ -124,6 +117,70 @@
       </div>
     </article>
   </div>
+
+  <!-- Panel Grafik Ringkas (Grafik Batang + Grafik Pie sesuai filter aktif) -->
+  <section id="modulGrafikPelanggaran" style="margin:18px 0 22px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:18px 20px;">
+    @php
+      $vDateRangeLabel = ($vFilters['start_date'] && $vFilters['end_date'])
+          ? ($vFilters['start_date'] . ' s.d. ' . $vFilters['end_date'])
+          : ($vFilters['start_date'] ? ('Mulai ' . $vFilters['start_date']) : ($vFilters['end_date'] ? ('Hingga ' . $vFilters['end_date']) : 'Semua Periode'));
+    @endphp
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+      <div>
+        <h3 style="margin:0 0 2px;font-size:1.05rem;font-weight:800;color:#092540;">
+          <i class="fa-solid fa-chart-pie" style="color:#b91c1c;" aria-hidden="true"></i> Grafik Monitoring Pelanggaran Siswa
+        </h3>
+        <p style="margin:0;font-size:0.82rem;color:#475569;">
+          Filter aktif: <strong>{{ $vSelectedClassName ? ('Kelas ' . $vSelectedClassName) : 'Semua Kelas' }}</strong> — <strong>{{ $vDateRangeLabel }}</strong>.
+        </p>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="v-badge v-badge--berat" style="padding:5px 12px;">Total: {{ number_format($violationSummary['total_violations']) }} Kasus</span>
+        @if($violationSummary['total_violations'] > 0 && !empty($violationCharts['topCategories']['labels']))
+          <button type="button" id="btnDownloadAllViolationCharts" class="v-btn v-btn-navy v-btn-sm">
+            <i class="fa-solid fa-image" aria-hidden="true"></i><span>Unduh Semua (PNG)</span>
+          </button>
+        @endif
+      </div>
+    </div>
+
+    @if($violationSummary['total_violations'] === 0 || empty($violationCharts['topCategories']['labels']))
+      <div style="background:#ffffff;border:1.5px dashed #cbd5e1;border-radius:12px;padding:24px 18px;text-align:center;color:#475569;">
+        <i class="fa-solid fa-chart-column" style="font-size:1.6rem;color:#94a3b8;margin-bottom:6px;display:block;" aria-hidden="true"></i>
+        <strong>Belum Ada Data Pelanggaran untuk Divisualisasikan</strong>
+        <p style="margin:4px 0 0;font-size:0.82rem;">Grafik batang dan grafik pie akan tampil otomatis saat terdapat catatan pelanggaran pada filter yang dipilih.</p>
+      </div>
+    @else
+      <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(300px, 1fr));gap:16px;">
+        <article style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+            <h4 style="margin:0;font-size:0.9rem;font-weight:800;color:#092540;">
+              <i class="fa-solid fa-chart-column" style="color:#b91c1c;" aria-hidden="true"></i> Grafik Batang — Jumlah Pelanggaran per Jenis
+            </h4>
+            <button type="button" id="btnDownloadViolationBar" class="v-btn v-btn-outline v-btn-sm" title="Unduh Grafik Batang sebagai PNG">
+              <i class="fa-solid fa-download" aria-hidden="true"></i><span>Unduh PNG</span>
+            </button>
+          </div>
+          <div style="position:relative;height:260px;">
+            <canvas id="violationQuickBarChart"></canvas>
+          </div>
+        </article>
+        <article style="background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+            <h4 style="margin:0;font-size:0.9rem;font-weight:800;color:#092540;">
+              <i class="fa-solid fa-chart-pie" style="color:#b91c1c;" aria-hidden="true"></i> Grafik Pie — Proporsi Pelanggaran per Jenis (%)
+            </h4>
+            <button type="button" id="btnDownloadViolationPie" class="v-btn v-btn-outline v-btn-sm" title="Unduh Grafik Pie sebagai PNG">
+              <i class="fa-solid fa-download" aria-hidden="true"></i><span>Unduh PNG</span>
+            </button>
+          </div>
+          <div style="position:relative;height:260px;">
+            <canvas id="violationQuickPieChart"></canvas>
+          </div>
+        </article>
+      </div>
+    @endif
+  </section>
 
   <!-- Sub-Tab Navigasi -->
   <div class="violation-subnav" role="tablist" aria-label="Tab Modul Pelanggaran" style="padding:0 0 14px 0;max-width:none;">
@@ -329,19 +386,31 @@
     @else
       <div class="v-charts-grid">
         <article class="v-chart-card">
-          <h3 class="v-card-title"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Jumlah Pelanggaran per Periode ({{ $violationCharts['periodTrend']['granularity'] }})</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <h3 class="v-card-title" style="margin:0;"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Jumlah Pelanggaran per Periode ({{ $violationCharts['periodTrend']['granularity'] }})</h3>
+            <button type="button" class="v-btn v-btn-outline v-btn-sm btn-download-v-chart" data-canvas-id="chartPeriodTrend" data-chart-title="Tren Pelanggaran per Periode ({{ $violationCharts['periodTrend']['granularity'] }})"><i class="fa-solid fa-download" aria-hidden="true"></i><span>PNG</span></button>
+          </div>
           <div class="v-chart-box"><canvas id="chartPeriodTrend"></canvas></div>
         </article>
         <article class="v-chart-card">
-          <h3 class="v-card-title"><i class="fa-solid fa-chart-bar" aria-hidden="true"></i> Jenis Pelanggaran Paling Sering</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <h3 class="v-card-title" style="margin:0;"><i class="fa-solid fa-chart-bar" aria-hidden="true"></i> Jenis Pelanggaran Paling Sering</h3>
+            <button type="button" class="v-btn v-btn-outline v-btn-sm btn-download-v-chart" data-canvas-id="chartTopCategories" data-chart-title="Jenis Pelanggaran Paling Sering"><i class="fa-solid fa-download" aria-hidden="true"></i><span>PNG</span></button>
+          </div>
           <div class="v-chart-box"><canvas id="chartTopCategories"></canvas></div>
         </article>
         <article class="v-chart-card">
-          <h3 class="v-card-title"><i class="fa-solid fa-school" aria-hidden="true"></i> Akumulasi Poin per Kelas</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <h3 class="v-card-title" style="margin:0;"><i class="fa-solid fa-school" aria-hidden="true"></i> Akumulasi Poin per Kelas</h3>
+            <button type="button" class="v-btn v-btn-outline v-btn-sm btn-download-v-chart" data-canvas-id="chartPointsByClass" data-chart-title="Akumulasi Poin Pelanggaran per Kelas"><i class="fa-solid fa-download" aria-hidden="true"></i><span>PNG</span></button>
+          </div>
           <div class="v-chart-box"><canvas id="chartPointsByClass"></canvas></div>
         </article>
         <article class="v-chart-card">
-          <h3 class="v-card-title"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Jumlah Siswa per Total Poin</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <h3 class="v-card-title" style="margin:0;"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Jumlah Siswa per Total Poin</h3>
+            <button type="button" class="v-btn v-btn-outline v-btn-sm btn-download-v-chart" data-canvas-id="chartStudentsBracket" data-chart-title="Jumlah Siswa per Kategori Total Poin"><i class="fa-solid fa-download" aria-hidden="true"></i><span>PNG</span></button>
+          </div>
           <div class="v-chart-box"><canvas id="chartStudentsBracket"></canvas></div>
         </article>
       </div>
@@ -393,13 +462,13 @@
                     @if(!$isUsed)
                       <form action="{{ route('violation-categories.destroy', $cat->id) }}" method="POST" onsubmit="return confirm('Hapus jenis pelanggaran ini?');">
                         @csrf @method('DELETE')
-                        <input type="hidden" name="redirect_to" value="teacher.dashboard">
+                        <input type="hidden" name="redirect_to" value="teacher.violations">
                         <button type="submit" class="v-btn v-btn-danger-outline v-btn-sm"><i class="fa-solid fa-trash" aria-hidden="true"></i><span>Hapus</span></button>
                       </form>
                     @else
                       <form action="{{ route('violation-categories.toggle', $cat->id) }}" method="POST">
                         @csrf @method('PATCH')
-                        <input type="hidden" name="redirect_to" value="teacher.dashboard">
+                        <input type="hidden" name="redirect_to" value="teacher.violations">
                         <button type="submit" class="v-btn v-btn-outline v-btn-sm" title="Sudah dipakai dalam histori, gunakan nonaktif/aktif">
                           <i class="fa-solid {{ $cat->is_active ? 'fa-ban' : 'fa-check' }}" aria-hidden="true"></i>
                           <span>{{ $cat->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</span>
@@ -428,7 +497,7 @@
     <form id="violationForm" action="{{ route('violations.store') }}" method="POST">
       @csrf
       <input type="hidden" name="_method" id="violationFormMethod" value="POST">
-      <input type="hidden" name="redirect_to" value="teacher.dashboard">
+      <input type="hidden" name="redirect_to" value="teacher.violations">
       <div class="v-modal-body">
         <div class="v-field v-combobox" id="studentCombobox">
           <label for="studentComboboxInput" class="v-label">Cari &amp; Pilih Siswa <span style="color:#b91c1c;">*</span></label>
@@ -518,7 +587,7 @@
     <form id="categoryForm" action="{{ route('violation-categories.store') }}" method="POST">
       @csrf
       <input type="hidden" name="_method" id="categoryFormMethod" value="POST">
-      <input type="hidden" name="redirect_to" value="teacher.dashboard">
+      <input type="hidden" name="redirect_to" value="teacher.violations">
       <div class="v-modal-body">
         <div class="v-field">
           <label for="catNameInput" class="v-label">Nama Pelanggaran <span style="color:#b91c1c;">*</span></label>
@@ -546,6 +615,7 @@
 @push('scripts')
 @if($violationSummary['total_violations'] > 0)
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="{{ asset('js/chart-export.js') }}?v={{ filemtime(public_path('js/chart-export.js')) }}"></script>
 @endif
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -569,6 +639,130 @@ document.addEventListener('DOMContentLoaded', function () {
     if (tab === 'analitik') buildCharts();
   }
   document.querySelectorAll('.v-tab-btn').forEach(btn => btn.addEventListener('click', () => activateTab(btn.dataset.tab)));
+
+  // ---------- Grafik Ringkas Batang & Pie (Langsung Tampil di Halaman Pelanggaran) ----------
+  (function buildQuickViolationCharts() {
+    if (typeof Chart === 'undefined' || !chartData || !chartData.topCategories) return;
+    const labels = chartData.topCategories.labels || [];
+    const counts = (chartData.topCategories.counts || []).map(v => Number(v || 0));
+    const totalCases = counts.reduce((sum, v) => sum + v, 0) || 1;
+    if (labels.length === 0 || totalCases === 0) return;
+
+    const palette = ['#b91c1c', '#d97706', '#1e73be', '#7c3aed', '#0284c7', '#16a34a', '#0f766e', '#db2777'];
+    const colors = labels.map((_, i) => palette[i % palette.length]);
+
+    const barEl = document.getElementById('violationQuickBarChart');
+    if (barEl) {
+      new Chart(barEl, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Jumlah Kasus',
+            data: counts,
+            backgroundColor: colors,
+            borderRadius: 8,
+            maxBarThickness: 56,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const val = Number(ctx.raw || 0);
+                  const pct = ((val / totalCases) * 100).toFixed(1);
+                  return `${ctx.label}: ${val} kasus (${pct}%)`;
+                },
+              },
+            },
+          },
+          scales: {
+            y: { beginAtZero: true, ticks: { precision: 0 } },
+          },
+        },
+      });
+    }
+
+    const pieEl = document.getElementById('violationQuickPieChart');
+    if (pieEl) {
+      new Chart(pieEl, {
+        type: 'pie',
+        data: {
+          labels,
+          datasets: [{
+            data: counts,
+            backgroundColor: colors,
+            borderColor: '#ffffff',
+            borderWidth: 2,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom' },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const val = Number(ctx.raw || 0);
+                  const pct = ((val / totalCases) * 100).toFixed(1);
+                  return `${ctx.label}: ${val} kasus (${pct}%)`;
+                },
+              },
+            },
+          },
+        },
+      });
+    }
+
+    const vioClassLabel = @json($vSelectedClassName ? ('Kelas ' . $vSelectedClassName) : 'Semua Kelas');
+    const vioPeriodLabel = @json($vDateRangeLabel);
+    const vioSubtitle = `${vioClassLabel} • ${vioPeriodLabel} • Total ${totalCases} kasus`;
+    const vioSlug = `${vioClassLabel}`;
+
+    document.getElementById('btnDownloadViolationBar')?.addEventListener('click', () => {
+      window.EdukaraChartExport?.downloadSingle('violationQuickBarChart', {
+        title: 'Grafik Batang — Jumlah Pelanggaran per Jenis',
+        subtitle: vioSubtitle,
+        filename: `Grafik_Batang_Pelanggaran_${vioSlug}.png`,
+      });
+    });
+
+    document.getElementById('btnDownloadViolationPie')?.addEventListener('click', () => {
+      window.EdukaraChartExport?.downloadSingle('violationQuickPieChart', {
+        title: 'Grafik Pie — Proporsi Pelanggaran per Jenis (%)',
+        subtitle: vioSubtitle,
+        filename: `Grafik_Pie_Pelanggaran_${vioSlug}.png`,
+      });
+    });
+
+    document.getElementById('btnDownloadAllViolationCharts')?.addEventListener('click', () => {
+      window.EdukaraChartExport?.downloadCombined([
+        { canvasId: 'violationQuickBarChart', label: 'Grafik Batang — Jumlah Pelanggaran' },
+        { canvasId: 'violationQuickPieChart', label: 'Grafik Pie — Proporsi Pelanggaran (%)' },
+      ], {
+        title: 'Laporan Grafik Monitoring Pelanggaran Siswa',
+        subtitle: vioSubtitle,
+        filename: `Grafik_Pelanggaran_Lengkap_${vioSlug}.png`,
+      });
+    });
+
+    document.querySelectorAll('.btn-download-v-chart').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.canvasId;
+        const cTitle = btn.dataset.chartTitle || 'Grafik Analitik Pelanggaran';
+        window.EdukaraChartExport?.downloadSingle(cid, {
+          title: cTitle,
+          subtitle: vioSubtitle,
+          filename: `${cTitle}_${vioSlug}.png`,
+        });
+      });
+    });
+  })();
 
   // ---------- Charts (FR-18) ----------
   function buildCharts() {

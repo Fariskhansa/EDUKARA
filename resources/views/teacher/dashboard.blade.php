@@ -256,56 +256,9 @@
 @section('content')
 <div class="dashboard-wrapper">
 
-  <!-- ============ DASHBOARD NAVBAR GURU ============ -->
-  <header class="dashboard-header">
-    <div class="dashboard-header-inner">
-      <div class="header-brand">
-        <a href="{{ route('home') }}" class="brand-link" title="Beranda EDUKARA {{ $schoolName }}">
-          <img src="{{ $schoolLogoUrl }}"
-               alt="Logo {{ $schoolName }}"
-               class="brand-logo"
-               width="40"
-               height="40">
-          <div class="brand-info">
-            <span class="brand-title">EDUKARA</span>
-            <span class="brand-tag">Portal Guru • {{ $schoolName }}</span>
-          </div>
-        </a>
-      </div>
+  @include('teacher.partials.nav')
 
-      <!-- Profil Guru & Logout -->
-      <div class="header-user-menu">
-        @if($canViewViolation)
-          <a href="#modulPelanggaranSiswa"
-             style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;background:#eff6ff;color:#1e73be;border:1px solid #bfdbfe;font-size:0.8125rem;font-weight:700;text-decoration:none;"
-             title="Buka Modul Pelanggaran Siswa">
-            <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
-            <span>Pelanggaran Siswa</span>
-          </a>
-        @endif
-
-        <div class="user-pill">
-          <div class="user-avatar" aria-hidden="true">
-            {{ strtoupper(substr($teacher->full_name, 0, 1)) }}
-          </div>
-          <div class="user-details">
-            <span class="user-name">{{ $teacher->full_name }}</span>
-            <span class="user-nis">NIP: {{ $teacher->nip }}</span>
-          </div>
-        </div>
-
-        <form action="{{ route('teacher.logout') }}" method="POST" class="logout-form">
-          @csrf
-          <button type="submit" class="btn btn-logout" title="Keluar dari akun guru">
-            <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
-            <span class="logout-text">Keluar</span>
-          </button>
-        </form>
-      </div>
-    </div>
-  </header>
-
-  <!-- ============ MAIN CONTENT DASHBOARD GURU ============ -->
+  <!-- ============ MAIN CONTENT DASHBOARD GURU (MONITORING ABSENSI) ============ -->
   <main class="dashboard-main">
     <div class="container">
 
@@ -340,27 +293,113 @@
               <span>NIP: <strong>{{ $teacher->nip }}</strong></span>
             </span>
           </div>
-          <h1 class="greeting-title">Selamat Bertugas, {{ $teacher->full_name }}! 👋</h1>
-          <p class="greeting-subtitle">Lakukan pemeriksaan kehadiran wali kelas, catat pelanggaran siswa, dan unduh rekapitulasi dalam format Excel.</p>
+          <h1 class="greeting-title">Selamat Bertugas, {{ $teacher->full_name }}!</h1>
+          <p class="greeting-subtitle">Pantau dan periksa kehadiran siswa per kelas serta unduh rekapitulasi bulanan dalam format Excel.</p>
         </div>
       </div>
 
-      <!-- NAVIGASI CEPAT MODUL DASHBOARD GURU -->
-      <nav aria-label="Navigasi Modul Dashboard Guru" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;">
-        <a href="#modulPemeriksaanWaliKelas" class="v-btn v-btn-outline">
-          <i class="fa-solid fa-clipboard-check" aria-hidden="true"></i>
-          <span>Pemeriksaan Wali Kelas</span>
-        </a>
-        @if($canViewViolation)
-          <a href="#modulPelanggaranSiswa" class="v-btn v-btn-danger-outline">
-            <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
-            <span>Pelanggaran Siswa</span>
-            <span class="v-badge v-badge--berat" style="padding:2px 8px;">{{ $violationSummary['total_violations'] }}</span>
-          </a>
-        @endif
-      </nav>
-
       <div class="teacher-grid-layout">
+
+        <!-- ============================================================
+             GRAFIK MONITORING KEHADIRAN SISWA (BATANG & PIE — FILTER PER KELAS)
+             ============================================================ -->
+        <section class="teacher-module-card" id="modulGrafikKehadiran" style="border-left:6px solid #1e73be;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:14px;margin-bottom:16px;">
+            <div>
+              <h2 class="section-heading-action" style="margin-bottom:4px;">
+                <i class="fa-solid fa-chart-pie text-primary"></i> Grafik Monitoring Kehadiran Siswa
+              </h2>
+              <p class="section-desc-action">
+                Menampilkan visualisasi <strong>Grafik Batang</strong> dan <strong>Grafik Pie</strong> untuk <strong>{{ $attendanceChartData['class_label'] }}</strong> — <strong>{{ $attendanceChartData['month_label'] }}</strong>.
+              </p>
+            </div>
+
+            <form action="{{ route('teacher.dashboard') }}#modulGrafikKehadiran" method="GET" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0;">
+              @if($selectedClass)
+                <input type="hidden" name="class_id" value="{{ $selectedClass->id }}">
+              @endif
+              <input type="hidden" name="date" value="{{ $selectedDate }}">
+
+              <select name="chart_class_id" class="t-select" aria-label="Filter Kelas Grafik" style="width:auto;min-width:155px;padding:7px 10px;font-size:0.82rem;font-weight:700;">
+                <option value="" @selected($attendanceChartData['class_id'] === null)>Semua Kelas</option>
+                @foreach($classes as $cls)
+                  <option value="{{ $cls->id }}" @selected((int) $attendanceChartData['class_id'] === (int) $cls->id)>Kelas {{ $cls->name }}</option>
+                @endforeach
+              </select>
+
+              <select name="chart_month" class="t-select" aria-label="Filter Bulan Grafik" style="width:auto;min-width:145px;padding:7px 10px;font-size:0.82rem;font-weight:700;">
+                @foreach($availableMonths as $ym => $mLabel)
+                  <option value="{{ $ym }}" @selected($attendanceChartData['month'] === $ym)>{{ $mLabel }}</option>
+                @endforeach
+              </select>
+
+              <button type="submit" class="btn btn-primary" style="padding:8px 14px;font-size:0.82rem;font-weight:700;border-radius:8px;border:none;background:#1e73be;color:#fff;cursor:pointer;">
+                <i class="fa-solid fa-filter"></i> Tampilkan Grafik
+              </button>
+
+              @if($attendanceChartData['class_id'])
+                <a href="{{ route('teacher.attendance.export', ['class_id' => $attendanceChartData['class_id'], 'month' => $attendanceChartData['month']]) }}"
+                   class="btn"
+                   style="padding:8px 14px;font-size:0.82rem;font-weight:700;border-radius:8px;background:#16a34a;color:#fff;text-decoration:none;display:inline-flex;align-items:center;gap:6px;">
+                  <i class="fa-solid fa-file-excel"></i> Export Excel + Grafik
+                </a>
+              @endif
+            </form>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:0.8rem;font-weight:700;">
+              <span style="background:#dcfce7;color:#14532d;padding:5px 12px;border-radius:999px;">Hadir: {{ $attendanceChartData['values'][0] }}</span>
+              <span style="background:#fef3c7;color:#92400e;padding:5px 12px;border-radius:999px;">Terlambat: {{ $attendanceChartData['values'][1] }}</span>
+              <span style="background:#ede9fe;color:#5b21b6;padding:5px 12px;border-radius:999px;">Sakit: {{ $attendanceChartData['values'][2] }}</span>
+              <span style="background:#e0f2fe;color:#075985;padding:5px 12px;border-radius:999px;">Izin: {{ $attendanceChartData['values'][3] }}</span>
+              <span style="background:#fee2e2;color:#991b1b;padding:5px 12px;border-radius:999px;">Alpa: {{ $attendanceChartData['values'][4] }}</span>
+              <span style="background:#f1f5f9;color:#092540;padding:5px 12px;border-radius:999px;">Total Catatan: {{ $attendanceChartData['total'] }}</span>
+            </div>
+            @if($attendanceChartData['total'] > 0)
+              <button type="button" id="btnDownloadAllAttendanceCharts" class="v-btn v-btn-navy v-btn-sm">
+                <i class="fa-solid fa-image" aria-hidden="true"></i><span>Unduh Semua (PNG)</span>
+              </button>
+            @endif
+          </div>
+
+          @if($attendanceChartData['total'] === 0)
+            <div style="background:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:12px;padding:28px 20px;text-align:center;color:#475569;">
+              <i class="fa-solid fa-chart-column" style="font-size:1.75rem;color:#94a3b8;margin-bottom:8px;display:block;"></i>
+              <strong>Belum Ada Data Kehadiran untuk {{ $attendanceChartData['class_label'] }} ({{ $attendanceChartData['month_label'] }})</strong>
+              <p style="margin:4px 0 0;font-size:0.825rem;">Grafik batang dan grafik pie akan otomatis tampil setelah absensi dicatat oleh PJ Siswa atau Wali Kelas.</p>
+            </div>
+          @else
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(300px, 1fr));gap:18px;">
+              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+                  <h3 style="margin:0;font-size:0.95rem;font-weight:800;color:#092540;">
+                    <i class="fa-solid fa-chart-column text-primary"></i> Grafik Batang — Jumlah Kehadiran
+                  </h3>
+                  <button type="button" id="btnDownloadAttendanceBar" class="v-btn v-btn-outline v-btn-sm" title="Unduh Grafik Batang sebagai PNG">
+                    <i class="fa-solid fa-download" aria-hidden="true"></i><span>Unduh PNG</span>
+                  </button>
+                </div>
+                <div style="position:relative;height:280px;">
+                  <canvas id="attendanceBarChart"></canvas>
+                </div>
+              </div>
+              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+                  <h3 style="margin:0;font-size:0.95rem;font-weight:800;color:#092540;">
+                    <i class="fa-solid fa-chart-pie text-primary"></i> Grafik Pie — Proporsi Kehadiran (%)
+                  </h3>
+                  <button type="button" id="btnDownloadAttendancePie" class="v-btn v-btn-outline v-btn-sm" title="Unduh Grafik Pie sebagai PNG">
+                    <i class="fa-solid fa-download" aria-hidden="true"></i><span>Unduh PNG</span>
+                  </button>
+                </div>
+                <div style="position:relative;height:280px;">
+                  <canvas id="attendancePieChart"></canvas>
+                </div>
+              </div>
+            </div>
+          @endif
+        </section>
 
         <!-- ============================================================
              PEMERIKSAAN WALI KELAS (DIBAGI PER KELAS + PILIHAN TANGGAL & BULAN EXCEL)
@@ -647,10 +686,6 @@
 
         </section>
 
-        @if($canViewViolation)
-          @include('teacher.partials.violation-module')
-        @endif
-
       </div>
 
     </div>
@@ -666,3 +701,118 @@
 
 </div>
 @endsection
+
+@push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{{ asset('js/chart-export.js') }}?v={{ filemtime(public_path('js/chart-export.js')) }}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const chartData = @json($attendanceChartData);
+  if (!chartData || !chartData.total || typeof Chart === 'undefined') return;
+
+  const total = Number(chartData.total) || 1;
+
+  const barCanvas = document.getElementById('attendanceBarChart');
+  if (barCanvas) {
+    new Chart(barCanvas, {
+      type: 'bar',
+      data: {
+        labels: chartData.labels,
+        datasets: [{
+          label: 'Jumlah Kehadiran (' + chartData.class_label + ')',
+          data: chartData.values,
+          backgroundColor: chartData.colors,
+          borderRadius: 8,
+          maxBarThickness: 56,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function (ctx) {
+                const val = Number(ctx.raw || 0);
+                const pct = ((val / total) * 100).toFixed(1);
+                return `${ctx.label}: ${val} (${pct}%)`;
+              },
+            },
+          },
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            ticks: { precision: 0 },
+          },
+        },
+      },
+    });
+  }
+
+  const pieCanvas = document.getElementById('attendancePieChart');
+  if (pieCanvas) {
+    new Chart(pieCanvas, {
+      type: 'pie',
+      data: {
+        labels: chartData.labels,
+        datasets: [{
+          data: chartData.values,
+          backgroundColor: chartData.colors,
+          borderColor: '#ffffff',
+          borderWidth: 2,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom' },
+          tooltip: {
+            callbacks: {
+              label: function (ctx) {
+                const val = Number(ctx.raw || 0);
+                const pct = ((val / total) * 100).toFixed(1);
+                return `${ctx.label}: ${val} (${pct}%)`;
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  // Tombol unduh PNG (per grafik & gabungan)
+  const attSubtitle = `${chartData.class_label} • ${chartData.month_label} • Total ${chartData.total} catatan`;
+  const attSlug = `${chartData.class_label}_${chartData.month}`;
+
+  document.getElementById('btnDownloadAttendanceBar')?.addEventListener('click', function () {
+    window.EdukaraChartExport?.downloadSingle('attendanceBarChart', {
+      title: 'Grafik Batang — Jumlah Kehadiran Siswa',
+      subtitle: attSubtitle,
+      filename: `Grafik_Batang_Kehadiran_${attSlug}.png`,
+    });
+  });
+
+  document.getElementById('btnDownloadAttendancePie')?.addEventListener('click', function () {
+    window.EdukaraChartExport?.downloadSingle('attendancePieChart', {
+      title: 'Grafik Pie — Proporsi Kehadiran Siswa (%)',
+      subtitle: attSubtitle,
+      filename: `Grafik_Pie_Kehadiran_${attSlug}.png`,
+    });
+  });
+
+  document.getElementById('btnDownloadAllAttendanceCharts')?.addEventListener('click', function () {
+    window.EdukaraChartExport?.downloadCombined([
+      { canvasId: 'attendanceBarChart', label: 'Grafik Batang — Jumlah Kehadiran' },
+      { canvasId: 'attendancePieChart', label: 'Grafik Pie — Proporsi Kehadiran (%)' },
+    ], {
+      title: 'Laporan Grafik Monitoring Kehadiran Siswa',
+      subtitle: attSubtitle,
+      filename: `Grafik_Kehadiran_Lengkap_${attSlug}.png`,
+    });
+  });
+});
+</script>
+@endpush

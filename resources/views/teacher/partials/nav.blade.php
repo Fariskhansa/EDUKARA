@@ -1,0 +1,58 @@
+<!-- ============ DASHBOARD NAVBAR GURU ============ -->
+<header class="dashboard-header">
+  <div class="dashboard-header-inner">
+    <div class="header-brand">
+      <a href="{{ route('home') }}" class="brand-link" title="Beranda EDUKARA {{ $schoolName }}">
+        <img src="{{ $schoolLogoUrl }}"
+             alt="Logo {{ $schoolName }}"
+             class="brand-logo"
+             width="40"
+             height="40">
+        <div class="brand-info">
+          <span class="brand-title">EDUKARA</span>
+          <span class="brand-tag">Portal Guru • {{ $schoolName }}</span>
+        </div>
+      </a>
+    </div>
+
+    <div class="header-user-menu">
+      <div class="user-pill">
+        <div class="user-avatar" aria-hidden="true">
+          {{ strtoupper(substr($teacher->full_name, 0, 1)) }}
+        </div>
+        <div class="user-details">
+          <span class="user-name">{{ $teacher->full_name }}</span>
+          <span class="user-nis">NIP: {{ $teacher->nip }}</span>
+        </div>
+      </div>
+
+      <form action="{{ route('teacher.logout') }}" method="POST" class="logout-form">
+        @csrf
+        <button type="submit" class="btn btn-logout" title="Keluar dari akun guru">
+          <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
+          <span class="logout-text">Keluar</span>
+        </button>
+      </form>
+    </div>
+  </div>
+</header>
+
+<!-- ============ SUB-NAVIGASI PORTAL GURU: ABSENSI & PELANGGARAN ============ -->
+<nav class="violation-subnav-wrap" aria-label="Navigasi Portal Guru">
+  <div class="violation-subnav">
+    <a href="{{ route('teacher.dashboard') }}"
+       class="v-subnav-link {{ request()->routeIs('teacher.dashboard') ? 'is-active' : '' }}">
+      <i class="fa-solid fa-clipboard-check" aria-hidden="true"></i>
+      <span>Monitoring Absensi</span>
+    </a>
+
+    @if(!empty($canViewViolation))
+      <a href="{{ route('teacher.violations') }}"
+         class="v-subnav-link {{ request()->routeIs('teacher.violations') ? 'is-active' : '' }}">
+        <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
+        <span>Pelanggaran Siswa</span>
+        <span class="v-badge v-badge--berat" style="padding:1px 7px;">{{ $totalViolationsBadge ?? 0 }}</span>
+      </a>
+    @endif
+  </div>
+</nav>

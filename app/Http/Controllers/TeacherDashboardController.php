@@ -23,10 +23,9 @@ use Illuminate\View\View;
 class TeacherDashboardController extends Controller
 {
     /**
-     * Menampilkan Dashboard Guru:
-     * Pemeriksaan Wali Kelas (Dibagi per kartu kelas -> Buka kelas & pilih tanggal -> Periksa & Koreksi -> Simpan Pemeriksaan / Export Excel)
+     * Menampilkan Dashboard Guru — Halaman Monitoring & Pemeriksaan Absensi Kelas.
      */
-    public function index(Request $request, ViolationPointService $pointService): View
+    public function index(Request $request): View
     {
         $user = Auth::user();
         $teacher = $user->teacher;
@@ -133,11 +132,134 @@ class TeacherDashboardController extends Controller
             $availableMonths[$selectedMonth] = Carbon::parse($selectedDate, 'Asia/Jakarta')->locale('id')->translatedFormat('F Y');
         }
 
-        // --- Data Modul Pelanggaran Siswa terintegrasi langsung di Dashboard Guru ---
+        // --- Data Grafik Monitoring Kehadiran (Grafik Batang + Grafik Pie, filter per kelas & bulan) ---
+        if ($request->query->has('chart_class_id')) {
+            $rawChartClassId = $request->input('chart_class_id');
+            $chartClassId = ($rawChartClassId !== null && $rawChartClassId !== '' && isset($classSummaries[(int) $rawChartClassId]))
+                ? (int) $rawChartClassId
+                : null;
+        } else {
+            $chartClassId = $selectedClass?->id;
+        }
+
+        $rawChartMonth = (string) $request->input('chart_month', $selectedMonth);
+        if (!preg_match('/^\d{4}-\d{2}$/', $rawChartMonth)) {
+            $rawChartMonth = $selectedMonth;
+        }
+        try {
+            $chartMonthStart = Carbon::createFromFormat('Y-m-d', $rawChartMonth . '-01', 'Asia/Jakarta')->startOfMonth();
+        } catch (\Throwable $e) {
+            $rawChartMonth = $selectedMonth;
+            $chartMonthStart = Carbon::createFromFormat('Y-m-d', $rawChartMonth . '-01', 'Asia/Jakarta')->startOfMonth();
+        }
+        $chartMonthEnd = $chartMonthStart->copy()->endOfMonth();
+        $chartMonthLabel = $chartMonthStart->copy()->locale('id')->translatedFormat('F Y');
+        if (!isset($availableMonths[$rawChartMonth])) {
+            $availableMonths[$rawChartMonth] = $chartMonthLabel;
+        }
+
+        $chartClass = $chartClassId ? ($classSummaries[$chartClassId]['class'] ?? null) : null;
+        $chartStudentIds = $chartClassId
+            ? $classSummaries[$chartClassId]['students']->pluck('id')->all()
+            : collect($classSummaries)->flatMap(fn ($s) => $s['students']->pluck('id'))->unique()->values()->all();
+
+        $chartCounts = [
+            'hadir' => 0,
+            'terlambat' => 0,
+            'sakit' => 0,
+            'izin' => 0,
+            'alpa' => 0,
+        ];
+
+        if (!empty($chartStudentIds)) {
+            $chartSubs = AttendanceSubmission::whereIn('student_id', $chartStudentIds)
+                ->whereDate('submitted_at', '>=', $chartMonthStart->toDateString())
+                ->whereDate('submitted_at', '<=', $chartMonthEnd->toDateString())
+                ->orderBy('submitted_at', 'desc')
+                ->get();
+
+            $seenChartKeys = [];
+            foreach ($chartSubs as $sub) {
+                $dKey = Carbon::parse($sub->submitted_at)->timezone('Asia/Jakarta')->toDateString();
+                $pairKey = $sub->student_id . '|' . $dKey;
+                if (isset($seenChartKeys[$pairKey])) {
+                    continue;
+                }
+                $seenChartKeys[$pairKey] = true;
+
+                $eff = $this->resolveEffectiveType($sub);
+                if (isset($chartCounts[$eff])) {
+                    $chartCounts[$eff]++;
+                }
+            }
+        }
+
+        $attendanceChartData = [
+            'class_id' => $chartClassId,
+            'class_label' => $chartClass ? ('Kelas ' . $chartClass->name) : 'Semua Kelas',
+            'month' => $rawChartMonth,
+            'month_label' => $chartMonthLabel,
+            'labels' => ['Hadir', 'Terlambat', 'Sakit', 'Izin', 'Alpa'],
+            'values' => [
+                $chartCounts['hadir'],
+                $chartCounts['terlambat'],
+                $chartCounts['sakit'],
+                $chartCounts['izin'],
+                $chartCounts['alpa'],
+            ],
+            'colors' => ['#16a34a', '#d97706', '#7c3aed', '#0284c7', '#dc2626'],
+            'total' => array_sum($chartCounts),
+        ];
+
         $canViewViolation = $user->hasPermission('violation.view');
+        $totalViolationsBadge = $canViewViolation
+            ? StudentViolation::where('status', 'recorded')->count()
+            : 0;
+
+        return view('teacher.dashboard', [
+            'teacher' => $teacher,
+            'user' => $user,
+            'classes' => $classes,
+            'classSummaries' => $classSummaries,
+            'selectedClass' => $selectedClass,
+            'selectedClassRoster' => $selectedClassRoster,
+            'selectedDate' => $selectedDate,
+            'selectedDateFormatted' => $selectedDateFormatted,
+            'selectedMonth' => $selectedMonth,
+            'availableMonths' => $availableMonths,
+            'todayDate' => $now->toDateString(),
+            'attendanceChartData' => $attendanceChartData,
+            'canViewViolation' => $canViewViolation,
+            'totalViolationsBadge' => $totalViolationsBadge,
+        ]);
+    }
+
+    /**
+     * Menampilkan Halaman Pelanggaran Siswa Terpisah di Portal Guru.
+     */
+    public function violations(Request $request, ViolationPointService $pointService): View
+    {
+        $user = Auth::user();
+        $teacher = $user->teacher;
+
+        if (!$user->hasPermission('violation.view')) {
+            abort(403, 'Anda tidak memiliki izin mengakses modul Pelanggaran Siswa.');
+        }
+
+        $canViewViolation = true;
         $canCreateViolation = $user->hasPermission('violation.create');
         $canManageCategories = $user->hasPermission('violation.manage_categories');
         $canExportViolation = $user->hasPermission('report.export');
+
+        $classes = SchoolClass::with([
+            'homeroomTeacher',
+            'academicYear',
+            'enrollments' => fn ($q) => $q->whereNull('left_at')->with('student'),
+        ])
+            ->where('is_active', true)
+            ->orderBy('grade_level')
+            ->orderBy('name')
+            ->get();
 
         $vTab = (string) $request->input('v_tab', 'data');
         if (!in_array($vTab, ['data', 'laporan', 'analitik', 'jenis'], true)) {
@@ -169,70 +291,50 @@ class TeacherDashboardController extends Controller
         ];
         $vDataFilters = array_merge($vBaseFilters, ['search' => $vSearch]);
 
-        $violations = collect();
-        $violationReportRows = collect();
-        $violationSummary = [
-            'total_violations' => 0,
-            'total_points' => 0,
-            'students_with_violations' => 0,
-            'distinct_categories_recorded' => 0,
-        ];
-        $violationStudentRecap = collect();
-        $violationCharts = [
-            'periodTrend' => ['granularity' => 'Bulanan', 'labels' => [], 'counts' => [], 'points' => []],
-            'topCategories' => ['labels' => [], 'codes' => [], 'counts' => [], 'points' => []],
-            'pointsByClass' => ['labels' => [], 'points' => [], 'counts' => []],
-            'studentsByPointBracket' => ['labels' => [], 'counts' => []],
-        ];
-        $studentPointsMap = [];
-        $activeViolationCategories = collect();
-        $allViolationCategories = collect();
-        $violationStudentOptions = collect();
+        $violationsQuery = StudentViolation::query()
+            ->with(['student', 'schoolClass', 'category', 'reporter.teacher']);
+        $pointService->applyFilters($violationsQuery, $vDataFilters);
+        $violations = $violationsQuery
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->paginate(10, ['*'], 'v_page')
+            ->withQueryString();
 
-        if ($canViewViolation) {
-            $violationsQuery = StudentViolation::query()
-                ->with(['student', 'schoolClass', 'category', 'reporter.teacher']);
-            $pointService->applyFilters($violationsQuery, $vDataFilters);
-            $violations = $violationsQuery
-                ->orderByDesc('occurred_at')
-                ->orderByDesc('id')
-                ->paginate(10, ['*'], 'v_page')
-                ->withQueryString()
-                ->fragment('modulPelanggaranSiswa');
+        $reportQuery = StudentViolation::query()
+            ->with(['student', 'schoolClass', 'category', 'reporter.teacher']);
+        $pointService->applyFilters($reportQuery, $vBaseFilters);
+        $violationReportRows = $reportQuery
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
 
-            $reportQuery = StudentViolation::query()
-                ->with(['student', 'schoolClass', 'category', 'reporter.teacher']);
-            $pointService->applyFilters($reportQuery, $vBaseFilters);
-            $violationReportRows = $reportQuery
-                ->orderByDesc('occurred_at')
-                ->orderByDesc('id')
-                ->limit(100)
-                ->get();
+        $violationSummary = $pointService->getSummaryMetrics($vBaseFilters);
+        $violationStudentRecap = $pointService->getStudentAccumulationRecap($vBaseFilters);
+        $violationCharts = $pointService->getDashboardChartData($vBaseFilters);
+        $studentPointsMap = $pointService->getAllStudentPointsMap();
 
-            $violationSummary = $pointService->getSummaryMetrics($vBaseFilters);
-            $violationStudentRecap = $pointService->getStudentAccumulationRecap($vBaseFilters);
-            $violationCharts = $pointService->getDashboardChartData($vBaseFilters);
-            $studentPointsMap = $pointService->getAllStudentPointsMap();
+        $activeViolationCategories = ViolationCategory::query()
+            ->where('is_active', true)
+            ->orderBy('default_points')
+            ->orderBy('name')
+            ->get();
 
-            $activeViolationCategories = ViolationCategory::query()
-                ->where('is_active', true)
-                ->orderBy('default_points')
-                ->orderBy('name')
-                ->get();
+        $allViolationCategories = ViolationCategory::query()
+            ->withCount([
+                'violations as recorded_violations_count' => fn ($q) => $q->where('status', 'recorded'),
+                'violations as total_usage_count',
+            ])
+            ->orderBy('default_points')
+            ->orderBy('name')
+            ->get();
 
-            $allViolationCategories = ViolationCategory::query()
-                ->withCount([
-                    'violations as recorded_violations_count' => fn ($q) => $q->where('status', 'recorded'),
-                    'violations as total_usage_count',
-                ])
-                ->orderBy('default_points')
-                ->orderBy('name')
-                ->get();
-
-            $violationStudentOptions = collect($classSummaries)
-                ->flatMap(function ($item) use ($studentPointsMap) {
-                    $cls = $item['class'];
-                    return $item['students']->map(function ($st) use ($cls, $studentPointsMap) {
+        $violationStudentOptions = $classes
+            ->flatMap(function ($cls) use ($studentPointsMap) {
+                return $cls->enrollments
+                    ->map(fn ($enrollment) => $enrollment->student)
+                    ->filter(fn ($st) => $st && $st->status === 'aktif')
+                    ->map(function ($st) use ($cls, $studentPointsMap) {
                         return [
                             'id' => (int) $st->id,
                             'nis' => (string) $st->nis,
@@ -242,28 +344,19 @@ class TeacherDashboardController extends Controller
                             'total_points' => (int) ($studentPointsMap[$st->id]['total_points'] ?? 0),
                         ];
                     });
-                })
-                ->sortBy('full_name')
-                ->values();
-        }
+            })
+            ->sortBy('full_name')
+            ->values();
 
-        return view('teacher.dashboard', [
+        return view('teacher.violations', [
             'teacher' => $teacher,
             'user' => $user,
             'classes' => $classes,
-            'classSummaries' => $classSummaries,
-            'selectedClass' => $selectedClass,
-            'selectedClassRoster' => $selectedClassRoster,
-            'selectedDate' => $selectedDate,
-            'selectedDateFormatted' => $selectedDateFormatted,
-            'selectedMonth' => $selectedMonth,
-            'availableMonths' => $availableMonths,
-            'todayDate' => $now->toDateString(),
-            // Data Pelanggaran Terintegrasi
             'canViewViolation' => $canViewViolation,
             'canCreateViolation' => $canCreateViolation,
             'canManageCategories' => $canManageCategories,
             'canExportViolation' => $canExportViolation,
+            'totalViolationsBadge' => StudentViolation::where('status', 'recorded')->count(),
             'vTab' => $vTab,
             'vFilters' => $vDataFilters,
             'violations' => $violations,
@@ -471,9 +564,10 @@ class TeacherDashboardController extends Controller
 
         $summaryTotals = [
             'hadir' => 0,
+            'terlambat' => 0,
             'sakit' => 0,
             'izin' => 0,
-            'alpha' => 0,
+            'alpa' => 0,
         ];
 
         $studentRows = [];
@@ -498,14 +592,8 @@ class TeacherDashboardController extends Controller
                 $eff = $this->resolveEffectiveType($sub);
                 $rowCells[] = $shortStatusLabels[$eff] ?? '';
 
-                if (in_array($eff, ['hadir', 'terlambat'], true)) {
-                    $summaryTotals['hadir']++;
-                } elseif ($eff === 'sakit') {
-                    $summaryTotals['sakit']++;
-                } elseif ($eff === 'izin') {
-                    $summaryTotals['izin']++;
-                } elseif ($eff === 'alpa') {
-                    $summaryTotals['alpha']++;
+                if (isset($summaryTotals[$eff])) {
+                    $summaryTotals[$eff]++;
                 }
             }
 
@@ -531,13 +619,8 @@ class TeacherDashboardController extends Controller
     }
 
     /**
-     * Membuat file OpenXML Excel (.xlsx) dengan format 22 kolom (A s.d. V — 4 Minggu):
-     * Baris 1-5 : Kosong
-     * Baris 6   : ,,Bulan <Nama Bulan>
-     * Baris 7   : ,,Minggu 1 (tgl),,,,,Minggu 2 (tgl),,,,,Minggu 3 (tgl),,,,,Minggu 4 (tgl),,,,
-     * Baris 8   : Daftar NIS Siswa,Daftar Nama Siswa,senin,selasa,rabu,kamis,jumat (x4 minggu)
-     * Baris 9+  : Data NIS, Nama Siswa, dan kehadiran Senin-Jumat selama 4 minggu
-     * Bawah     : Summary Total Hadir, Total Sakit, Total Izin, Total Alpha
+     * Membuat file OpenXML Excel (.xlsx) rekap bulanan per kelas lengkap dengan
+     * tabel Summary numeric asli + Native Excel Bar Chart & Pie Chart (OpenXML DrawingML/ChartML).
      */
     private function generateMonthlyClassInspectionXlsx(
         string $className,
@@ -547,6 +630,10 @@ class TeacherDashboardController extends Controller
         array $summaryTotals
     ): string {
         $esc = fn (string $v) => htmlspecialchars($v, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+
+        $cleanClass = trim((string) preg_replace('/[\\\\\/\?\*\[\]\:]+/', '-', $className));
+        $sheetTitle = mb_substr('Kelas ' . ($cleanClass !== '' ? $cleanClass : 'Siswa'), 0, 31);
+        $formulaSheetRef = "'" . str_replace("'", "''", $sheetTitle) . "'";
 
         $colLetter = function (int $index): string {
             $letter = '';
@@ -562,7 +649,7 @@ class TeacherDashboardController extends Controller
         $sheetRowsXml = '';
         $rowNum = 1;
         $numWeeks = max(1, count($weekHeaders));
-        $totalCols = 2 + ($numWeeks * 5); // 2 kolom identitas siswa + (N minggu x 5 hari sekolah)
+        $totalCols = 2 + ($numWeeks * 5);
 
         $addRow = function (array $cells, int $styleIndex = 0, ?int $maxColOverride = null) use (&$sheetRowsXml, &$rowNum, $totalCols, $colLetter, $esc) {
             $colLimit = $maxColOverride ?? $totalCols;
@@ -577,11 +664,11 @@ class TeacherDashboardController extends Controller
                     $sheetRowsXml .= "<c r=\"{$colRef}\"{$sAttr}/>";
                 }
             }
-            $sheetRowsXml .= "</row>";
+            $sheetRowsXml .= '</row>';
             $rowNum++;
         };
 
-        // Baris 1 s.d. 5: Kosong (sesuai template)
+        // Baris 1 s.d. 5: Kosong
         for ($emptyIdx = 0; $emptyIdx < 5; $emptyIdx++) {
             $addRow([], 0);
         }
@@ -591,14 +678,14 @@ class TeacherDashboardController extends Controller
         $row6[2] = "Bulan {$monthLabel}";
         $addRow($row6, 2);
 
-        // Baris 7: Header Minggu 1..N beserta rentang tanggal masing-masing minggu
+        // Baris 7: Header Minggu 1..N
         $row7 = array_fill(0, $totalCols, '');
         for ($w = 0; $w < $numWeeks; $w++) {
             $row7[2 + ($w * 5)] = $weekHeaders[$w] ?? ('Minggu ' . ($w + 1));
         }
         $addRow($row7, 2);
 
-        // Baris 8: Daftar NIS Siswa,Daftar Nama Siswa,senin,selasa,rabu,kamis,jumat (x N minggu)
+        // Baris 8: Header Kolom
         $row8 = ['Daftar NIS Siswa', 'Daftar Nama Siswa'];
         $daysOfWeek = ['senin', 'selasa', 'rabu', 'kamis', 'jumat'];
         for ($w = 0; $w < $numWeeks; $w++) {
@@ -608,20 +695,36 @@ class TeacherDashboardController extends Controller
         }
         $addRow($row8, 1);
 
-        // Baris 9+: Data Siswa & Kehadiran Seluruh Minggu dalam Bulan Tersebut
+        // Baris 9+: Data Siswa
         foreach ($studentRows as $stRow) {
             $addRow($stRow, 3);
         }
 
-        // Baris Spasi sebelum Summary di bawah tabel
+        // Baris spasi sebelum tabel Summary
         $addRow([], 0);
 
-        // Summary di Bawah Tabel Excel: Total Hadir, Sakit, Izin, Alpha
+        // Tabel Summary Kehadiran Bulanan (Kolom B ditulis sebagai NUMERIC <v> agar dibaca grafik Excel)
+        $summaryHeaderRow = $rowNum;
         $addRow(['Summary Kehadiran Bulanan', 'Total'], 1, 2);
-        $addRow(['Total Hadir', (string) ($summaryTotals['hadir'] ?? 0)], 3, 2);
-        $addRow(['Total Sakit', (string) ($summaryTotals['sakit'] ?? 0)], 3, 2);
-        $addRow(['Total Izin', (string) ($summaryTotals['izin'] ?? 0)], 3, 2);
-        $addRow(['Total Alpha', (string) ($summaryTotals['alpha'] ?? 0)], 3, 2);
+
+        $summaryItems = [
+            ['label' => 'Hadir', 'value' => (int) ($summaryTotals['hadir'] ?? 0), 'color' => '16A34A'],
+            ['label' => 'Terlambat', 'value' => (int) ($summaryTotals['terlambat'] ?? 0), 'color' => 'D97706'],
+            ['label' => 'Sakit', 'value' => (int) ($summaryTotals['sakit'] ?? 0), 'color' => '7C3AED'],
+            ['label' => 'Izin', 'value' => (int) ($summaryTotals['izin'] ?? 0), 'color' => '0284C7'],
+            ['label' => 'Alpa', 'value' => (int) ($summaryTotals['alpa'] ?? 0), 'color' => 'DC2626'],
+        ];
+
+        $summaryStartRow = $rowNum;
+        foreach ($summaryItems as $item) {
+            $r = $rowNum;
+            $sheetRowsXml .= "<row r=\"{$r}\">"
+                . "<c r=\"A{$r}\" t=\"inlineStr\" s=\"3\"><is><t>{$esc($item['label'])}</t></is></c>"
+                . "<c r=\"B{$r}\" s=\"3\"><v>{$item['value']}</v></c>"
+                . '</row>';
+            $rowNum++;
+        }
+        $summaryEndRow = $rowNum - 1;
 
         $lastColLetter = $colLetter($totalCols - 1);
         $mergeCount = 1 + $numWeeks;
@@ -634,6 +737,109 @@ class TeacherDashboardController extends Controller
         }
         $mergeCellsXml .= '</mergeCells>';
 
+        // Shared XML cache & point colors untuk grafik batang & grafik pie
+        $catFormula = "{$formulaSheetRef}!\$A\${$summaryStartRow}:\$A\${$summaryEndRow}";
+        $valFormula = "{$formulaSheetRef}!\$B\${$summaryStartRow}:\$B\${$summaryEndRow}";
+        $ptCount = count($summaryItems);
+
+        $dPtsXml = '';
+        $strPtsXml = '';
+        $numPtsXml = '';
+        foreach ($summaryItems as $idx => $item) {
+            $dPtsXml .= "<c:dPt><c:idx val=\"{$idx}\"/><c:spPr><a:solidFill><a:srgbClr val=\"{$item['color']}\"/></a:solidFill></c:spPr></c:dPt>";
+            $strPtsXml .= "<c:pt idx=\"{$idx}\"><c:v>{$esc($item['label'])}</c:v></c:pt>";
+            $numPtsXml .= "<c:pt idx=\"{$idx}\"><c:v>{$item['value']}</c:v></c:pt>";
+        }
+
+        $barTitle = $esc("Grafik Batang Kehadiran — Kelas {$className} ({$monthLabel})");
+        $pieTitle = $esc("Proporsi Kehadiran — Kelas {$className} ({$monthLabel})");
+
+        $chart1Xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<c:lang val="id-ID"/>'
+            . '<c:chart>'
+            . '<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr b="1" sz="1200"/></a:pPr><a:r><a:rPr lang="id-ID" b="1" sz="1200"><a:solidFill><a:srgbClr val="092540"/></a:solidFill></a:rPr><a:t>' . $barTitle . '</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>'
+            . '<c:plotArea><c:layout/>'
+            . '<c:barChart>'
+            . '<c:barDir val="col"/>'
+            . '<c:grouping val="clustered"/>'
+            . '<c:varyColors val="1"/>'
+            . '<c:ser>'
+            . '<c:idx val="0"/><c:order val="0"/>'
+            . '<c:tx><c:v>Jumlah Kehadiran</c:v></c:tx>'
+            . $dPtsXml
+            . '<c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/></c:dLbls>'
+            . '<c:cat><c:strRef><c:f>' . $esc($catFormula) . '</c:f><c:strCache><c:ptCount val="' . $ptCount . '"/>' . $strPtsXml . '</c:strCache></c:strRef></c:cat>'
+            . '<c:val><c:numRef><c:f>' . $esc($valFormula) . '</c:f><c:numCache><c:formatCode>0</c:formatCode><c:ptCount val="' . $ptCount . '"/>' . $numPtsXml . '</c:numCache></c:numRef></c:val>'
+            . '</c:ser>'
+            . '<c:gapWidth val="80"/>'
+            . '<c:axId val="111111"/><c:axId val="222222"/>'
+            . '</c:barChart>'
+            . '<c:catAx><c:axId val="111111"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="222222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>'
+            . '<c:valAx><c:axId val="222222"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/><c:numFmt formatCode="0" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="111111"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>'
+            . '</c:plotArea>'
+            . '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'
+            . '<c:plotVisOnly val="1"/>'
+            . '</c:chart>'
+            . '</c:chartSpace>';
+
+        $chart2Xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<c:lang val="id-ID"/>'
+            . '<c:chart>'
+            . '<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr b="1" sz="1200"/></a:pPr><a:r><a:rPr lang="id-ID" b="1" sz="1200"><a:solidFill><a:srgbClr val="092540"/></a:solidFill></a:rPr><a:t>' . $pieTitle . '</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>'
+            . '<c:plotArea><c:layout/>'
+            . '<c:pieChart>'
+            . '<c:varyColors val="1"/>'
+            . '<c:ser>'
+            . '<c:idx val="0"/><c:order val="0"/>'
+            . '<c:tx><c:v>Proporsi Kehadiran</c:v></c:tx>'
+            . $dPtsXml
+            . '<c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="1"/><c:showSerName val="0"/><c:showPercent val="1"/><c:separator> - </c:separator></c:dLbls>'
+            . '<c:cat><c:strRef><c:f>' . $esc($catFormula) . '</c:f><c:strCache><c:ptCount val="' . $ptCount . '"/>' . $strPtsXml . '</c:strCache></c:strRef></c:cat>'
+            . '<c:val><c:numRef><c:f>' . $esc($valFormula) . '</c:f><c:numCache><c:formatCode>0</c:formatCode><c:ptCount val="' . $ptCount . '"/>' . $numPtsXml . '</c:numCache></c:numRef></c:val>'
+            . '</c:ser>'
+            . '</c:pieChart>'
+            . '</c:plotArea>'
+            . '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'
+            . '<c:plotVisOnly val="1"/>'
+            . '</c:chart>'
+            . '</c:chartSpace>';
+
+        $anchorRowStart = max(0, $summaryHeaderRow - 1);
+        $anchorRowEnd = $summaryHeaderRow + 15;
+
+        $drawing1Xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+            . '<xdr:twoCellAnchor>'
+            . '<xdr:from><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' . $anchorRowStart . '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
+            . '<xdr:to><xdr:col>10</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' . $anchorRowEnd . '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
+            . '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Grafik Batang Kehadiran"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>'
+            . '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>'
+            . '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="rId1"/></a:graphicData></a:graphic>'
+            . '</xdr:graphicFrame><xdr:clientData/>'
+            . '</xdr:twoCellAnchor>'
+            . '<xdr:twoCellAnchor>'
+            . '<xdr:from><xdr:col>11</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' . $anchorRowStart . '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
+            . '<xdr:to><xdr:col>17</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' . $anchorRowEnd . '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
+            . '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="3" name="Grafik Pie Kehadiran"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>'
+            . '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>'
+            . '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="rId2"/></a:graphicData></a:graphic>'
+            . '</xdr:graphicFrame><xdr:clientData/>'
+            . '</xdr:twoCellAnchor>'
+            . '</xdr:wsDr>';
+
+        $drawingRelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/>'
+            . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart2.xml"/>'
+            . '</Relationships>';
+
+        $sheet1RelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>'
+            . '</Relationships>';
+
         $contentTypesXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
             . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -641,6 +847,9 @@ class TeacherDashboardController extends Controller
             . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
             . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
             . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+            . '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'
+            . '<Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>'
+            . '<Override PartName="/xl/charts/chart2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>'
             . '</Types>';
 
         $relsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -650,7 +859,7 @@ class TeacherDashboardController extends Controller
 
         $workbookXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-            . '<sheets><sheet name="Kelas ' . $esc($className) . '" sheetId="1" r:id="rId1"/></sheets>'
+            . '<sheets><sheet name="' . $esc($sheetTitle) . '" sheetId="1" r:id="rId1"/></sheets>'
             . '</workbook>';
 
         $workbookRelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -691,8 +900,9 @@ class TeacherDashboardController extends Controller
             . '</cellXfs>'
             . '</styleSheet>';
 
+        // ECMA-376 strict element sequence: cols -> sheetData -> mergeCells -> drawing
         $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
             . '<cols>'
             . '<col min="1" max="1" width="24" customWidth="1"/>'
             . '<col min="2" max="2" width="28" customWidth="1"/>'
@@ -700,6 +910,7 @@ class TeacherDashboardController extends Controller
             . '</cols>'
             . '<sheetData>' . $sheetRowsXml . '</sheetData>'
             . $mergeCellsXml
+            . '<drawing r:id="rId1"/>'
             . '</worksheet>';
 
         $tmpFile = tempnam(sys_get_temp_dir(), 'edukara_xlsx_');
@@ -711,6 +922,11 @@ class TeacherDashboardController extends Controller
         $zip->addFromString('xl/_rels/workbook.xml.rels', $workbookRelsXml);
         $zip->addFromString('xl/styles.xml', $stylesXml);
         $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
+        $zip->addFromString('xl/worksheets/_rels/sheet1.xml.rels', $sheet1RelsXml);
+        $zip->addFromString('xl/drawings/drawing1.xml', $drawing1Xml);
+        $zip->addFromString('xl/drawings/_rels/drawing1.xml.rels', $drawingRelsXml);
+        $zip->addFromString('xl/charts/chart1.xml', $chart1Xml);
+        $zip->addFromString('xl/charts/chart2.xml', $chart2Xml);
         $zip->close();
 
         $binary = (string) file_get_contents($tmpFile);
