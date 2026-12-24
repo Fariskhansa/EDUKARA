@@ -104,6 +104,12 @@
       </a>
     @endif
 
+    <a href="{{ route('admin.activity-logs.index') }}"
+       class="v-subnav-link {{ request()->routeIs('admin.activity-logs.*') ? 'is-active' : '' }}">
+      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+      <span>Log Aktivitas</span>
+    </a>
+
     @if($authUser->hasPermission('settings.manage'))
       <a href="{{ route('admin.settings.index') }}"
          class="v-subnav-link {{ request()->routeIs('admin.settings.*') ? 'is-active' : '' }}">

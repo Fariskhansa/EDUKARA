@@ -269,6 +269,49 @@
     .score-pill--good { background: #dbeafe; color: #1e40af; }
     .score-pill--warn { background: #fef3c7; color: #92400e; }
     .score-pill--empty { background: #f1f5f9; color: #64748b; }
+    .trend-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      white-space: nowrap;
+      margin-top: 4px;
+    }
+    .trend-pill--up { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .trend-pill--down { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .trend-pill--same { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+    .trend-pill--new { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
+    .hero-trend-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      width: fit-content;
+      margin-top: 8px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+    .hero-trend-chip--up { background: rgba(34, 197, 94, 0.25); border: 1px solid rgba(134, 239, 172, 0.65); color: #dcfce7; }
+    .hero-trend-chip--down { background: rgba(239, 68, 68, 0.28); border: 1px solid rgba(252, 165, 165, 0.65); color: #fee2e2; }
+    .hero-trend-chip--same { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.35); color: #ffffff; }
+    .hero-trend-chip--new { background: rgba(56, 189, 248, 0.25); border: 1px solid rgba(125, 211, 252, 0.65); color: #e0f2fe; }
+    .urgency-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .urgency-pill--tinggi { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .urgency-pill--sedang { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .urgency-pill--awal { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
     @media (max-width: 1024px) {
       .ranking-hero-grid {
         grid-template-columns: 1fr;
@@ -300,11 +343,19 @@
               Peringkat &amp; Grafik Kedisiplinan Kelas
             </h1>
             <p style="margin:0;font-size:0.875rem;color:#64748b;">
-              Pantau akumulasi kehadiran dan poin pelanggaran seluruh kelas secara berdampingan untuk mengetahui kelas terbaik pada periode <strong>{{ $periodLabel }}</strong>.
+              Pantau akumulasi kehadiran dan poin pelanggaran kelas secara berdampingan untuk mengetahui kelas terbaik pada <strong>{{ $gradeLabel }}</strong> periode <strong>{{ $periodLabel }}</strong>.
             </p>
           </div>
 
           <form method="GET" action="{{ route('teacher.class-ranking') }}" class="ranking-filter-bar">
+            <label for="rankingGradeSelect" style="font-size:0.82rem;font-weight:700;color:#334155;">Tingkat:</label>
+            <select id="rankingGradeSelect" name="grade" class="ranking-select" style="min-width:155px;" onchange="this.form.submit()">
+              <option value="all" {{ $selectedGrade === 'all' ? 'selected' : '' }}>Semua Tingkat</option>
+              @foreach($availableGrades as $gVal => $gLabel)
+                <option value="{{ $gVal }}" {{ $selectedGrade === $gVal ? 'selected' : '' }}>{{ $gLabel }}</option>
+              @endforeach
+            </select>
+
             <label for="rankingMonthSelect" style="font-size:0.82rem;font-weight:700;color:#334155;">Periode:</label>
             <select id="rankingMonthSelect" name="month" class="ranking-select" onchange="this.form.submit()">
               <option value="all" {{ $selectedMonth === 'all' ? 'selected' : '' }}>Semua Periode</option>
@@ -353,7 +404,7 @@
           <div>
             <span class="ranking-hero-badge">
               <i class="fa-solid fa-trophy" aria-hidden="true"></i>
-              Kelas Terbaik #1 • {{ $periodLabel }}
+              Kelas Terbaik #1 @if($selectedGrade !== 'all') &bull; {{ $gradeLabel }} @endif &bull; {{ $periodLabel }}
             </span>
             @if($bestOverallClass)
               <h2 style="margin:12px 0 4px;font-size:1.75rem;font-weight:800;color:#ffffff;">
@@ -363,6 +414,24 @@
                 Wali Kelas: <strong style="color:#ffffff;">{{ $bestOverallClass['class']->homeroomTeacher?->full_name ?? 'Belum ditentukan' }}</strong>
                 &bull; {{ $bestOverallClass['student_count'] }} siswa aktif
               </p>
+              @if(!$isAllPeriods && $bestOverallClass['rank_trend'] !== 'none')
+                @if($bestOverallClass['rank_trend'] === 'up')
+                  <span class="hero-trend-chip hero-trend-chip--up">
+                    <i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i>
+                    Naik +{{ $bestOverallClass['rank_delta'] }} dari #{{ $bestOverallClass['prev_rank'] }} ({{ $prevMonthLabel }})
+                  </span>
+                @elseif($bestOverallClass['rank_trend'] === 'same')
+                  <span class="hero-trend-chip hero-trend-chip--same">
+                    <i class="fa-solid fa-equals" aria-hidden="true"></i>
+                    Bertahan #1 dibanding {{ $prevMonthLabel }}
+                  </span>
+                @elseif($bestOverallClass['rank_trend'] === 'new')
+                  <span class="hero-trend-chip hero-trend-chip--new">
+                    <i class="fa-solid fa-sparkles" aria-hidden="true"></i>
+                    Baru bulan ini (belum ada data {{ $prevMonthLabel }})
+                  </span>
+                @endif
+              @endif
             @else
               <h2 style="margin:12px 0 4px;font-size:1.4rem;font-weight:800;color:#ffffff;">
                 Belum Ada Data Periode Ini
@@ -527,7 +596,7 @@
             </p>
           </div>
           <span style="font-size:0.78rem;font-weight:700;color:#334155;background:#f1f5f9;padding:5px 12px;border-radius:999px;">
-            {{ $periodLabel }}
+            {{ $gradeLabel }} &bull; {{ $periodLabel }}
           </span>
         </div>
 
@@ -567,10 +636,31 @@
                 <tr class="{{ $isChampion ? 'is-champion' : '' }}">
                   <td>
                     @if($row['has_data'])
-                      <span class="rank-medal {{ $medalClass }}">
-                        @if($rank === 1)<i class="fa-solid fa-crown" style="margin-right:4px;" aria-hidden="true"></i>@endif
-                        #{{ $rank }}
-                      </span>
+                      <div style="display:flex;flex-direction:column;align-items:flex-start;">
+                        <span class="rank-medal {{ $medalClass }}">
+                          @if($rank === 1)<i class="fa-solid fa-crown" style="margin-right:4px;" aria-hidden="true"></i>@endif
+                          #{{ $rank }}
+                        </span>
+                        @if(!$isAllPeriods)
+                          @if($row['rank_trend'] === 'up')
+                            <span class="trend-pill trend-pill--up" title="Naik dari #{{ $row['prev_rank'] }} pada {{ $prevMonthLabel }}">
+                              &#9650; +{{ $row['rank_delta'] }}
+                            </span>
+                          @elseif($row['rank_trend'] === 'down')
+                            <span class="trend-pill trend-pill--down" title="Turun dari #{{ $row['prev_rank'] }} pada {{ $prevMonthLabel }}">
+                              &#9660; {{ $row['rank_delta'] }}
+                            </span>
+                          @elseif($row['rank_trend'] === 'same')
+                            <span class="trend-pill trend-pill--same" title="Tetap di #{{ $row['prev_rank'] }} dibanding {{ $prevMonthLabel }}">
+                              &bull; Tetap
+                            </span>
+                          @elseif($row['rank_trend'] === 'new')
+                            <span class="trend-pill trend-pill--new" title="Belum ada data pada {{ $prevMonthLabel }}">
+                              Baru
+                            </span>
+                          @endif
+                        @endif
+                      </div>
                     @else
                       <span class="rank-medal rank-medal--other">—</span>
                     @endif
@@ -631,7 +721,130 @@
           <strong>Rumus Skor Kedisiplinan Kelas (0–100):</strong>
           <code>%Kehadiran − min(40, (Total Poin Pelanggaran / Jumlah Siswa) × 2) − ((Jumlah Terlambat / Total Catatan) × 10)</code>.
           Kelas tanpa catatan presensi pada periode terpilih ditampilkan di bagian bawah dan tidak diikutkan dalam penentuan Juara #1.
+          @if(!$isAllPeriods && $prevMonthLabel)
+            <br><strong>Indikator Tren:</strong> Membandingkan peringkat saat ini dengan <strong>{{ $prevMonthLabel }}</strong> pada cakupan tingkat yang sama (<code>&#9650; +N</code> naik, <code>&#9660; -N</code> turun, <code>&bull; Tetap</code> stabil, <code>Baru</code> belum ada data bulan lalu).
+          @endif
         </p>
+      </section>
+
+      <!-- ============ DAFTAR PANTAUAN SISWA PRIORITAS (WATCHLIST) ============ -->
+      <section class="ranking-card" id="modulSiswaPrioritas" style="border-left:6px solid #dc2626;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px;">
+          <div>
+            <span style="display:inline-flex;align-items:center;gap:6px;font-size:0.74rem;font-weight:800;color:#991b1b;background:#fee2e2;border:1px solid #fca5a5;padding:3px 10px;border-radius:999px;margin-bottom:8px;">
+              <i class="fa-solid fa-user-shield" aria-hidden="true"></i>
+              Watchlist Pembinaan Siswa
+            </span>
+            <h2 style="margin:0 0 4px;font-size:1.15rem;font-weight:800;color:#092540;">
+              Daftar Pantauan Siswa Prioritas
+            </h2>
+            <p style="margin:0;font-size:0.84rem;color:#64748b;">
+              Menampilkan hingga 10 siswa dengan poin pelanggaran, alpa, keterlambatan, atau Surat Peringatan (SP) aktif tertinggi untuk tindak lanjut cepat Guru BK / Wali Kelas.
+            </p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <span style="font-size:0.78rem;font-weight:800;color:#991b1b;background:#fef2f2;border:1px solid #fecaca;padding:5px 12px;border-radius:999px;">
+              {{ $totalFlaggedStudents }} siswa terdeteksi
+            </span>
+            <span style="font-size:0.78rem;font-weight:700;color:#334155;background:#f1f5f9;padding:5px 12px;border-radius:999px;">
+              {{ $gradeLabel }} &bull; {{ $periodLabel }}
+            </span>
+          </div>
+        </div>
+
+        @if($priorityStudents->isEmpty())
+          <div style="text-align:center;padding:30px 20px;background:#f0fdf4;border:1px dashed #86efac;border-radius:12px;color:#166534;">
+            <i class="fa-solid fa-circle-check" style="font-size:1.9rem;margin-bottom:8px;color:#16a34a;"></i>
+            <p style="margin:0;font-weight:700;">Tidak Ada Siswa dalam Pantauan Prioritas</p>
+            <p style="margin:4px 0 0;font-size:0.82rem;color:#15803d;">
+              Seluruh siswa pada {{ $gradeLabel }} periode {{ $periodLabel }} berada dalam kondisi disiplin baik (tanpa pelanggaran, alpa, keterlambatan berulang, atau SP aktif).
+            </p>
+          </div>
+        @else
+          <div class="ranking-table-wrap">
+            <table class="ranking-table">
+              <thead>
+                <tr>
+                  <th style="width:48px;">No</th>
+                  <th>Siswa &amp; Kelas</th>
+                  <th>Tingkat Prioritas</th>
+                  <th>Poin Pelanggaran</th>
+                  <th>Alpa</th>
+                  <th>Terlambat</th>
+                  <th>SP Aktif</th>
+                  <th>Aksi Cepat</th>
+                </tr>
+              </thead>
+              <tbody>
+                @foreach($priorityStudents as $pIdx => $item)
+                  @php
+                    $st = $item['student'];
+                    $stCls = $item['class'];
+                    $uClass = 'urgency-pill--' . $item['urgency_key'];
+                  @endphp
+                  <tr>
+                    <td><strong>{{ $pIdx + 1 }}</strong></td>
+                    <td>
+                      <div style="font-weight:800;color:#092540;">{{ $st->full_name }}</div>
+                      <div style="font-size:0.76rem;color:#64748b;">
+                        NIS: {{ $st->nis }} &bull; Kelas {{ $stCls->name }}
+                      </div>
+                    </td>
+                    <td>
+                      <span class="urgency-pill {{ $uClass }}">
+                        @if($item['urgency_key'] === 'tinggi')
+                          <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                        @elseif($item['urgency_key'] === 'sedang')
+                          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                        @else
+                          <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                        @endif
+                        {{ $item['urgency_label'] }}
+                      </span>
+                    </td>
+                    <td>
+                      <strong style="color:{{ $item['violation_points'] > 0 ? '#b91c1c' : '#64748b' }};">{{ $item['violation_points'] }} poin</strong>
+                      <div style="font-size:0.72rem;color:#64748b;">{{ $item['violation_count'] }} kasus</div>
+                    </td>
+                    <td>
+                      <strong style="color:{{ $item['alpa_count'] > 0 ? '#b91c1c' : '#64748b' }};">{{ $item['alpa_count'] }}x</strong>
+                    </td>
+                    <td>
+                      <strong style="color:{{ $item['terlambat_count'] > 0 ? '#b45309' : '#64748b' }};">{{ $item['terlambat_count'] }}x</strong>
+                    </td>
+                    <td>
+                      @if($item['active_sp_count'] > 0)
+                        <span class="v-badge v-badge--berat">{{ $item['active_sp_count'] }} SP Aktif</span>
+                      @else
+                        <span style="color:#94a3b8;">—</span>
+                      @endif
+                    </td>
+                    <td>
+                      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                        <a href="{{ route('teacher.warnings.index', ['search' => $st->nis]) }}"
+                           class="v-btn v-btn-warning-outline v-btn-sm"
+                           style="white-space:nowrap;">
+                          <i class="fa-solid fa-file-circle-exclamation" aria-hidden="true"></i><span>Kelola SP</span>
+                        </a>
+                        @if(!empty($canViewViolation))
+                          <a href="{{ route('teacher.violations', ['v_search' => $st->nis]) }}"
+                             class="v-btn v-btn-outline v-btn-sm"
+                             style="white-space:nowrap;">
+                            <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><span>Pelanggaran</span>
+                          </a>
+                        @endif
+                      </div>
+                    </td>
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
+          </div>
+          <p style="margin:12px 0 0;font-size:0.76rem;color:#64748b;">
+            <strong>Catatan Skor Prioritas:</strong> Siswa masuk daftar pantauan jika memiliki poin pelanggaran &gt; 0, alpa &gt; 0, terlambat &ge; 2x, atau SP aktif.
+            Urutan berdasarkan bobot risiko: <code>Poin + (Alpa × 15) + (Terlambat × 5) + (SP Aktif × 20)</code>.
+          </p>
+        @endif
       </section>
 
     </div>
@@ -655,8 +868,8 @@ document.addEventListener('DOMContentLoaded', function () {
   const payload = @json($chartPayload);
   if (!payload || !payload.class_count || typeof Chart === 'undefined') return;
 
-  const periodSubtitle = `Periode: ${payload.period_label} • ${payload.class_count} kelas aktif`;
-  const fileSlug = payload.period === 'all' ? 'Semua_Periode' : payload.period;
+  const periodSubtitle = `${payload.grade_label} • Periode: ${payload.period_label} • ${payload.class_count} kelas aktif`;
+  const fileSlug = `${payload.grade_slug}_${payload.period === 'all' ? 'Semua_Periode' : payload.period}`;
 
   // 1. Grafik Batang Peringkat Skor Kedisiplinan
   const scoreCanvas = document.getElementById('rankingScoreBarChart');

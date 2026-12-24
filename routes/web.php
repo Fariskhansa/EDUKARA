@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminActivityLogController;
 use App\Http\Controllers\Admin\AdminAssignmentController;
 use App\Http\Controllers\Admin\AdminClassController;
 use App\Http\Controllers\Admin\AdminDashboardController;
@@ -139,6 +140,7 @@ Route::middleware(['parent.auth'])->group(function () {
 Route::middleware(['auth', 'admin.auth'])->prefix('admin')->name('admin.')->group(function () {
     // A. Dashboard Administrasi Sistem
     Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/log-aktivitas', [AdminActivityLogController::class, 'index'])->name('activity-logs.index');
 
     // B. Manajemen Pengguna
     Route::middleware('admin.auth:user.manage')->group(function () {

@@ -148,6 +148,10 @@
               <h2 class="v-card-title"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Aktivitas Sistem Terbaru</h2>
               <p class="v-card-desc">Riwayat aktivitas administrasi terbaru yang tercatat pada sistem.</p>
             </div>
+            <a href="{{ route('admin.activity-logs.index') }}" class="v-btn v-btn-outline v-btn-sm" style="white-space:nowrap;">
+              <span>Lihat Semua</span>
+              <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
           </div>
 
           @if($recentActivities->isEmpty())
