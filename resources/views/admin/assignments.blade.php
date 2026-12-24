@@ -25,7 +25,7 @@
         <div>
           <span class="v-page-kicker"><i class="fa-solid fa-user-check"></i> Penugasan Operasional Sekolah</span>
           <h1 class="v-page-title">Manajemen Penugasan</h1>
-          <p class="v-page-subtitle">Atur penugasan Wali Kelas, PJ Siswa (absensi harian &amp; import data siswa per kelas), dan Guru Piket.</p>
+          <p class="v-page-subtitle">Atur penugasan Wali Kelas dan PJ Siswa (absensi harian &amp; import data siswa per kelas).</p>
         </div>
       </div>
 
@@ -131,58 +131,6 @@
             </tbody>
           </table>
         </div>
-      </section>
-
-      <!-- 3. PENUGASAN GURU PIKET -->
-      <section class="v-card">
-        <div class="v-card-head">
-          <div>
-            <h2 class="v-card-title"><i class="fa-solid fa-clipboard-user"></i> 3. Penugasan Guru Piket</h2>
-            <p class="v-card-desc">Atur daftar guru yang mendapatkan penugasan sebagai Guru Piket.</p>
-          </div>
-        </div>
-
-        <form action="{{ route('admin.assignments.duty.store') }}" method="POST" class="v-filter-grid v-filter-grid--3" style="margin-bottom:18px;">
-          @csrf
-          <div class="v-field">
-            <label class="v-label">Pilih Guru *</label>
-            <select name="teacher_id" class="v-select" required>
-              @foreach($teachers as $t)<option value="{{ $t->id }}">{{ $t->full_name }} ({{ $t->nip }})</option>@endforeach
-            </select>
-          </div>
-          <div class="v-field">
-            <label class="v-label">Keterangan Penugasan (Opsional)</label>
-            <input type="text" name="notes" class="v-input" placeholder="Contoh: Piket Harian Sesi Pagi">
-          </div>
-          <div class="v-filter-actions">
-            <button type="submit" class="v-btn v-btn-primary">Tugaskan Guru Piket</button>
-          </div>
-        </form>
-
-        @if($dutyTeachers->isEmpty())
-          <div class="v-empty-state"><div class="v-empty-icon"><i class="fa-solid fa-clipboard-user"></i></div><h3 class="v-empty-title">Belum Ada Guru Piket Ditugaskan</h3><p class="v-empty-text">Pilih guru di atas untuk menetapkan penugasan Guru Piket.</p></div>
-        @else
-          <div class="v-table-wrap">
-            <table class="v-table">
-              <thead><tr><th>NIP</th><th>Nama Guru Piket</th><th>Keterangan</th><th style="width:120px;">Aksi</th></tr></thead>
-              <tbody>
-                @foreach($dutyTeachers as $dt)
-                  <tr>
-                    <td>{{ $dt['teacher']->nip }}</td>
-                    <td><strong>{{ $dt['teacher']->full_name }}</strong></td>
-                    <td>{{ $dt['notes'] ?: '-' }}</td>
-                    <td>
-                      <form action="{{ route('admin.assignments.duty.destroy', $dt['teacher']->id) }}" method="POST">
-                        @csrf @method('DELETE')
-                        <button type="submit" class="v-btn v-btn-danger-outline v-btn-sm">Cabut</button>
-                      </form>
-                    </td>
-                  </tr>
-                @endforeach
-              </tbody>
-            </table>
-          </div>
-        @endif
       </section>
     </div>
   </main>

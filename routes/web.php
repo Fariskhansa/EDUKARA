@@ -188,13 +188,11 @@ Route::middleware(['auth', 'admin.auth'])->prefix('admin')->name('admin.')->grou
         Route::post('/tahun-ajaran', [AdminClassController::class, 'storeAcademicYear'])->name('academic-years.store');
         Route::patch('/tahun-ajaran/{academicYear}/aktifkan', [AdminClassController::class, 'activateAcademicYear'])->name('academic-years.activate');
 
-        // G. Manajemen Penugasan (Wali Kelas, PJ Kelas & Guru Piket)
+        // G. Manajemen Penugasan (Wali Kelas & PJ Siswa)
         Route::get('/penugasan', [AdminAssignmentController::class, 'index'])->name('assignments.index');
         Route::post('/penugasan/wali-kelas', [AdminAssignmentController::class, 'assignHomeroom'])->name('assignments.homeroom');
         Route::post('/penugasan/pj-kelas', [AdminAssignmentController::class, 'assignClassOfficer'])->name('assignments.class-officer');
         Route::delete('/penugasan/pj-kelas/{schoolClass}', [AdminAssignmentController::class, 'removeClassOfficer'])->name('assignments.class-officer.destroy');
-        Route::post('/penugasan/guru-piket', [AdminAssignmentController::class, 'addDutyTeacher'])->name('assignments.duty.store');
-        Route::delete('/penugasan/guru-piket/{teacher}', [AdminAssignmentController::class, 'removeDutyTeacher'])->name('assignments.duty.destroy');
     });
 
     // I. Role dan Hak Akses (RBAC)
