@@ -50,6 +50,12 @@
       <span>Monitoring Absensi</span>
     </a>
 
+    <a href="{{ route('teacher.class-ranking') }}"
+       class="v-subnav-link {{ request()->routeIs('teacher.class-ranking') ? 'is-active' : '' }}">
+      <i class="fa-solid fa-trophy" aria-hidden="true"></i>
+      <span>Peringkat &amp; Grafik Kelas</span>
+    </a>
+
     @if(!empty($canViewViolation))
       <a href="{{ route('teacher.violations') }}"
          class="v-subnav-link {{ request()->routeIs('teacher.violations') ? 'is-active' : '' }}">

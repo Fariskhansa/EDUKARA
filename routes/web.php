@@ -16,6 +16,7 @@ use App\Http\Controllers\StudentAuthController;
 use App\Http\Controllers\StudentDashboardController;
 use App\Http\Controllers\StudentViolationController;
 use App\Http\Controllers\TeacherAuthController;
+use App\Http\Controllers\TeacherClassRankingController;
 use App\Http\Controllers\TeacherDashboardController;
 use App\Http\Controllers\TeacherProfileController;
 use App\Http\Controllers\TeacherWarningLetterController;
@@ -58,6 +59,7 @@ Route::middleware(['auth', 'student.auth'])->group(function () {
 // --- 4. Area Terproteksi Guru & Wali Kelas ---
 Route::middleware(['auth', 'teacher.auth'])->group(function () {
     Route::get('/dashboard-guru', [TeacherDashboardController::class, 'index'])->name('teacher.dashboard');
+    Route::get('/dashboard-guru/peringkat-kelas', [TeacherClassRankingController::class, 'index'])->name('teacher.class-ranking');
     Route::get('/dashboard-guru/pelanggaran', [TeacherDashboardController::class, 'violations'])->name('teacher.violations');
     Route::get('/dashboard-guru/sp', [TeacherWarningLetterController::class, 'index'])->name('teacher.warnings.index');
     Route::post('/dashboard-guru/sp', [TeacherWarningLetterController::class, 'store'])->name('teacher.warnings.store');
