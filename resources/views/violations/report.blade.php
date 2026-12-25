@@ -48,7 +48,7 @@
 
         @if($canExport)
           <div class="v-head-actions">
-            <a href="{{ route('violations.report.export', array_filter(['start_date' => $filters['start_date'], 'end_date' => $filters['end_date'], 'class_id' => $filters['class_id']])) }}"
+            <a href="{{ route('violations.report.export', array_filter(['start_date' => $filters['start_date'], 'end_date' => $filters['end_date'], 'month' => $filters['month'] ?? null, 'grade_level' => $filters['grade_level'] ?? null, 'class_id' => $filters['class_id']])) }}"
                class="v-btn v-btn-excel"
                id="btnExportViolationExcel">
               <i class="fa-solid fa-file-excel" aria-hidden="true"></i>
@@ -80,6 +80,25 @@
           </div>
 
           <div class="v-field">
+            <label for="reportMonth" class="v-label">Bulan</label>
+            <input type="month"
+                   id="reportMonth"
+                   name="month"
+                   class="v-input"
+                   value="{{ $filters['month'] ?? '' }}">
+          </div>
+
+          <div class="v-field">
+            <label for="reportGradeLevel" class="v-label">Angkatan</label>
+            <select id="reportGradeLevel" name="grade_level" class="v-select">
+              <option value="">Semua Angkatan</option>
+              <option value="10" @selected((int) ($filters['grade_level'] ?? 0) === 10)>Kelas X</option>
+              <option value="11" @selected((int) ($filters['grade_level'] ?? 0) === 11)>Kelas XI</option>
+              <option value="12" @selected((int) ($filters['grade_level'] ?? 0) === 12)>Kelas XII</option>
+            </select>
+          </div>
+
+          <div class="v-field">
             <label for="reportClassId" class="v-label">Kelas</label>
             <select id="reportClassId" name="class_id" class="v-select">
               <option value="">Semua Kelas</option>
@@ -96,7 +115,7 @@
               <i class="fa-solid fa-filter" aria-hidden="true"></i>
               <span>Tampilkan Laporan</span>
             </button>
-            @if($filters['start_date'] || $filters['end_date'] || $filters['class_id'])
+            @if($filters['start_date'] || $filters['end_date'] || $filters['class_id'] || !empty($filters['grade_level']) || !empty($filters['month']))
               <a href="{{ route('violations.report') }}" class="v-btn v-btn-outline" title="Reset Filter">
                 <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
               </a>

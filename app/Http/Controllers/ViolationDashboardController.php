@@ -18,6 +18,8 @@ class ViolationDashboardController extends Controller
         $validated = $request->validate([
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'month' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],
+            'grade_level' => ['nullable', 'integer', 'in:10,11,12'],
             'class_id' => ['nullable', 'integer', 'exists:classes,id'],
         ], [
             'end_date.after_or_equal' => 'Tanggal akhir tidak boleh lebih awal dari tanggal awal.',
@@ -26,6 +28,8 @@ class ViolationDashboardController extends Controller
         $filters = [
             'start_date' => $validated['start_date'] ?? null,
             'end_date' => $validated['end_date'] ?? null,
+            'month' => $validated['month'] ?? null,
+            'grade_level' => !empty($validated['grade_level']) ? (int) $validated['grade_level'] : null,
             'class_id' => !empty($validated['class_id']) ? (int) $validated['class_id'] : null,
         ];
 

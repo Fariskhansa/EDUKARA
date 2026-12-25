@@ -41,22 +41,31 @@
   </div>
 </header>
 
-<!-- ============ SUB-NAVIGASI PORTAL GURU: ABSENSI & PELANGGARAN ============ -->
+@php
+  $navUser = Auth::user();
+  $navCanAttendance = $navUser?->hasPermission('attendance.view_all') ?? false;
+  $navCanViolation = $navUser?->hasPermission('violation.view') ?? false;
+  $navCanWarnings = $navUser ? \App\Models\StudentWarningLetter::canUserView($navUser) : false;
+@endphp
+
+<!-- ============ SUB-NAVIGASI PORTAL GURU: SESUAI HAK AKSES ROLE ============ -->
 <nav class="violation-subnav-wrap" aria-label="Navigasi Portal Guru">
   <div class="violation-subnav">
-    <a href="{{ route('teacher.dashboard') }}"
-       class="v-subnav-link {{ request()->routeIs('teacher.dashboard') ? 'is-active' : '' }}">
-      <i class="fa-solid fa-clipboard-check" aria-hidden="true"></i>
-      <span>Monitoring Absensi</span>
-    </a>
+    @if($navCanAttendance)
+      <a href="{{ route('teacher.dashboard') }}"
+         class="v-subnav-link {{ request()->routeIs('teacher.dashboard') ? 'is-active' : '' }}">
+        <i class="fa-solid fa-clipboard-check" aria-hidden="true"></i>
+        <span>Monitoring Absensi</span>
+      </a>
 
-    <a href="{{ route('teacher.class-ranking') }}"
-       class="v-subnav-link {{ request()->routeIs('teacher.class-ranking') ? 'is-active' : '' }}">
-      <i class="fa-solid fa-trophy" aria-hidden="true"></i>
-      <span>Peringkat &amp; Grafik Kelas</span>
-    </a>
+      <a href="{{ route('teacher.class-ranking') }}"
+         class="v-subnav-link {{ request()->routeIs('teacher.class-ranking') ? 'is-active' : '' }}">
+        <i class="fa-solid fa-trophy" aria-hidden="true"></i>
+        <span>Peringkat &amp; Grafik Kelas</span>
+      </a>
+    @endif
 
-    @if(!empty($canViewViolation))
+    @if($navCanViolation)
       <a href="{{ route('teacher.violations') }}"
          class="v-subnav-link {{ request()->routeIs('teacher.violations') ? 'is-active' : '' }}">
         <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
@@ -65,12 +74,14 @@
       </a>
     @endif
 
-    <a href="{{ route('teacher.warnings.index') }}"
-       class="v-subnav-link {{ request()->routeIs('teacher.warnings.*') ? 'is-active' : '' }}">
-      <i class="fa-solid fa-file-circle-exclamation" aria-hidden="true"></i>
-      <span>Surat Peringatan (SP)</span>
-      <span class="v-badge v-badge--sedang" style="padding:1px 7px;">{{ $activeWarningsBadge ?? 0 }}</span>
-    </a>
+    @if($navCanWarnings)
+      <a href="{{ route('teacher.warnings.index') }}"
+         class="v-subnav-link {{ request()->routeIs('teacher.warnings.*') ? 'is-active' : '' }}">
+        <i class="fa-solid fa-file-circle-exclamation" aria-hidden="true"></i>
+        <span>Surat Peringatan (SP)</span>
+        <span class="v-badge v-badge--sedang" style="padding:1px 7px;">{{ $activeWarningsBadge ?? 0 }}</span>
+      </a>
+    @endif
 
     <a href="{{ route('teacher.profile.index') }}"
        class="v-subnav-link {{ request()->routeIs('teacher.profile.*') ? 'is-active' : '' }}">

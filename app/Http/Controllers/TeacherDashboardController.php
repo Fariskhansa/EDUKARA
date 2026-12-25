@@ -26,10 +26,20 @@ class TeacherDashboardController extends Controller
     /**
      * Menampilkan Dashboard Guru — Halaman Monitoring & Pemeriksaan Absensi Kelas.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
         $user = Auth::user();
         $teacher = $user->teacher;
+
+        if (!$user->hasPermission('attendance.view_all')) {
+            if ($user->hasPermission('violation.view')) {
+                return redirect()->route('teacher.violations');
+            }
+            if (StudentWarningLetter::canUserView($user)) {
+                return redirect()->route('teacher.warnings.index');
+            }
+            return redirect()->route('teacher.profile.index');
+        }
 
         $now = Carbon::now('Asia/Jakarta');
         $rawDate = $request->input('date', $now->toDateString());
@@ -275,6 +285,10 @@ class TeacherDashboardController extends Controller
         $vStartDate = $request->filled('v_start_date') ? (string) $request->input('v_start_date') : null;
         $vEndDate = $request->filled('v_end_date') ? (string) $request->input('v_end_date') : null;
         $vClassId = $request->filled('v_class_id') ? (int) $request->input('v_class_id') : null;
+        $vRawGrade = trim((string) $request->input('v_grade_level', ''));
+        $vGradeLevel = in_array($vRawGrade, ['10', '11', '12'], true) ? (int) $vRawGrade : null;
+        $vMonth = trim((string) $request->input('v_month', ''));
+        $vMonth = ($vMonth !== '' && preg_match('/^\d{4}-\d{2}$/', $vMonth)) ? $vMonth : null;
         $vSearch = trim((string) $request->input('v_search', ''));
 
         if ($vStartDate && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $vStartDate)) {
@@ -287,10 +301,36 @@ class TeacherDashboardController extends Controller
             $vEndDate = $vStartDate;
         }
 
+        $vAvailableGrades = [
+            10 => 'Kelas X',
+            11 => 'Kelas XI',
+            12 => 'Kelas XII',
+        ];
+        $vAvailableMonths = [];
+        $vMonthCursor = Carbon::create(2026, 7, 1, 0, 0, 0, 'Asia/Jakarta');
+        for ($m = 0; $m < 12; $m++) {
+            $cur = $vMonthCursor->copy()->addMonths($m);
+            $vAvailableMonths[$cur->format('Y-m')] = $cur->locale('id')->translatedFormat('F Y');
+        }
+        $nowMonthKey = Carbon::now('Asia/Jakarta')->format('Y-m');
+        if (!isset($vAvailableMonths[$nowMonthKey])) {
+            $vAvailableMonths[$nowMonthKey] = Carbon::now('Asia/Jakarta')->locale('id')->translatedFormat('F Y');
+        }
+        if ($vMonth && !isset($vAvailableMonths[$vMonth])) {
+            try {
+                $vAvailableMonths[$vMonth] = Carbon::createFromFormat('Y-m-d', $vMonth . '-01', 'Asia/Jakarta')->locale('id')->translatedFormat('F Y');
+            } catch (\Throwable $e) {
+                $vMonth = null;
+            }
+        }
+        ksort($vAvailableMonths);
+
         $vBaseFilters = [
             'start_date' => $vStartDate,
             'end_date' => $vEndDate,
             'class_id' => $vClassId,
+            'grade_level' => $vGradeLevel,
+            'month' => $vMonth,
         ];
         $vDataFilters = array_merge($vBaseFilters, ['search' => $vSearch]);
 
@@ -363,6 +403,8 @@ class TeacherDashboardController extends Controller
             'activeWarningsBadge' => StudentWarningLetter::where('status', 'active')->count(),
             'vTab' => $vTab,
             'vFilters' => $vDataFilters,
+            'vAvailableGrades' => $vAvailableGrades,
+            'vAvailableMonths' => $vAvailableMonths,
             'violations' => $violations,
             'violationReportRows' => $violationReportRows,
             'violationSummary' => $violationSummary,
@@ -381,6 +423,11 @@ class TeacherDashboardController extends Controller
      */
     public function storeClassInspection(Request $request): JsonResponse|RedirectResponse
     {
+        $authUser = Auth::user();
+        if (!$authUser->hasPermission('attendance.validate') && !$authUser->hasPermission('attendance.revise_decision')) {
+            abort(403, 'Anda tidak memiliki izin memvalidasi atau mengubah status presensi siswa.');
+        }
+
         $validated = $request->validate([
             'class_id' => ['required', 'exists:classes,id'],
             'date' => ['required', 'date'],
@@ -455,6 +502,11 @@ class TeacherDashboardController extends Controller
      */
     public function exportClassInspection(Request $request)
     {
+        $authUser = Auth::user();
+        if (!$authUser->hasPermission('report.export') || !$authUser->hasPermission('attendance.view_all')) {
+            abort(403, 'Anda tidak memiliki izin mengekspor data presensi kelas.');
+        }
+
         $request->validate([
             'class_id' => ['required', 'exists:classes,id'],
             'month' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],

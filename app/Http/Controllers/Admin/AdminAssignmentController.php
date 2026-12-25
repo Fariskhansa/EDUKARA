@@ -64,13 +64,39 @@ class AdminAssignmentController extends Controller
         ]);
 
         $cls = SchoolClass::findOrFail((int) $validated['class_id']);
-        $teacher = !empty($validated['teacher_id']) ? Teacher::findOrFail((int) $validated['teacher_id']) : null;
+        $teacher = !empty($validated['teacher_id']) ? Teacher::with('user')->findOrFail((int) $validated['teacher_id']) : null;
 
-        $cls->update(['homeroom_teacher_id' => $teacher?->id]);
+        DB::transaction(function () use ($cls, $teacher) {
+            $previousTeacherId = $cls->homeroom_teacher_id;
+            $waliRoleId = Role::where('name', 'wali_kelas')->value('id');
 
-        ActivityLog::record('admin.assignment.homeroom', Auth::id(), $cls, [
-            'teacher_id' => $teacher?->id,
-        ]);
+            $cls->update(['homeroom_teacher_id' => $teacher?->id]);
+
+            if ($waliRoleId) {
+                if ($previousTeacherId && (int) $previousTeacherId !== (int) ($teacher?->id)) {
+                    $prevTeacher = Teacher::with('user')->find($previousTeacherId);
+                    if ($prevTeacher && $prevTeacher->user) {
+                        $stillHomeroomElsewhere = SchoolClass::where('homeroom_teacher_id', $prevTeacher->id)
+                            ->where('is_active', true)
+                            ->exists();
+                        if (!$stillHomeroomElsewhere) {
+                            $prevTeacher->user->roles()->detach($waliRoleId);
+                        }
+                    }
+                }
+
+                if ($teacher && $teacher->user) {
+                    $teacher->user->roles()->syncWithoutDetaching([
+                        $waliRoleId => ['assigned_by' => Auth::id(), 'assigned_at' => now()],
+                    ]);
+                }
+            }
+
+            ActivityLog::record('admin.assignment.homeroom', Auth::id(), $cls, [
+                'teacher_id' => $teacher?->id,
+                'previous_teacher_id' => $previousTeacherId,
+            ]);
+        });
 
         $msg = $teacher
             ? "Wali Kelas {$cls->name} ditetapkan kepada {$teacher->full_name}."

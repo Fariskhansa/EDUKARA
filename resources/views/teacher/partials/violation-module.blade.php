@@ -3,13 +3,17 @@
      Tab: Data & Pencatatan | Laporan & Rekap | Grafik & Analitik | Jenis Pelanggaran
      ============================================================ --}}
 @php
-  $vHasFilter = $vFilters['search'] || $vFilters['start_date'] || $vFilters['end_date'] || $vFilters['class_id'];
+  $vHasFilter = $vFilters['search'] || $vFilters['start_date'] || $vFilters['end_date'] || $vFilters['class_id'] || !empty($vFilters['grade_level']) || !empty($vFilters['month']);
   $vExportParams = array_filter([
       'start_date' => $vFilters['start_date'],
       'end_date' => $vFilters['end_date'],
       'class_id' => $vFilters['class_id'],
+      'grade_level' => $vFilters['grade_level'] ?? null,
+      'month' => $vFilters['month'] ?? null,
   ]);
   $vSelectedClassName = $vFilters['class_id'] ? optional($classes->firstWhere('id', $vFilters['class_id']))->name : null;
+  $vSelectedGradeLabel = !empty($vFilters['grade_level']) ? ($vAvailableGrades[$vFilters['grade_level']] ?? ('Kelas ' . $vFilters['grade_level'])) : 'Semua Angkatan';
+  $vSelectedMonthLabel = !empty($vFilters['month']) ? ($vAvailableMonths[$vFilters['month']] ?? $vFilters['month']) : null;
 @endphp
 
 <section class="teacher-module-card" id="modulPelanggaranSiswa" style="border-left:6px solid #b91c1c;">
@@ -63,6 +67,24 @@
     <div class="v-field">
       <label for="vEndDateInput" class="v-label">Tanggal Akhir</label>
       <input type="date" id="vEndDateInput" name="v_end_date" class="v-input" value="{{ $vFilters['end_date'] }}">
+    </div>
+    <div class="v-field">
+      <label for="vGradeSelect" class="v-label">Angkatan</label>
+      <select id="vGradeSelect" name="v_grade_level" class="v-select">
+        <option value="">Semua Angkatan</option>
+        @foreach(($vAvailableGrades ?? [10 => 'Kelas X', 11 => 'Kelas XI', 12 => 'Kelas XII']) as $gVal => $gLabel)
+          <option value="{{ $gVal }}" @selected((int) ($vFilters['grade_level'] ?? 0) === (int) $gVal)>{{ $gLabel }}</option>
+        @endforeach
+      </select>
+    </div>
+    <div class="v-field">
+      <label for="vMonthSelect" class="v-label">Bulan</label>
+      <select id="vMonthSelect" name="v_month" class="v-select">
+        <option value="">Semua Bulan</option>
+        @foreach(($vAvailableMonths ?? []) as $ym => $mLabel)
+          <option value="{{ $ym }}" @selected(($vFilters['month'] ?? '') === $ym)>{{ $mLabel }}</option>
+        @endforeach
+      </select>
     </div>
     <div class="v-field">
       <label for="vClassSelect" class="v-label">Kelas</label>
@@ -121,9 +143,11 @@
   <!-- Panel Grafik Ringkas (Grafik Batang + Grafik Pie sesuai filter aktif) -->
   <section id="modulGrafikPelanggaran" style="margin:18px 0 22px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:18px 20px;">
     @php
-      $vDateRangeLabel = ($vFilters['start_date'] && $vFilters['end_date'])
-          ? ($vFilters['start_date'] . ' s.d. ' . $vFilters['end_date'])
-          : ($vFilters['start_date'] ? ('Mulai ' . $vFilters['start_date']) : ($vFilters['end_date'] ? ('Hingga ' . $vFilters['end_date']) : 'Semua Periode'));
+      $vDateRangeLabel = $vSelectedMonthLabel
+          ? $vSelectedMonthLabel
+          : (($vFilters['start_date'] && $vFilters['end_date'])
+              ? ($vFilters['start_date'] . ' s.d. ' . $vFilters['end_date'])
+              : ($vFilters['start_date'] ? ('Mulai ' . $vFilters['start_date']) : ($vFilters['end_date'] ? ('Hingga ' . $vFilters['end_date']) : 'Semua Periode')));
     @endphp
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
       <div>
@@ -131,7 +155,7 @@
           <i class="fa-solid fa-chart-pie" style="color:#b91c1c;" aria-hidden="true"></i> Grafik Monitoring Pelanggaran Siswa
         </h3>
         <p style="margin:0;font-size:0.82rem;color:#475569;">
-          Filter aktif: <strong>{{ $vSelectedClassName ? ('Kelas ' . $vSelectedClassName) : 'Semua Kelas' }}</strong> — <strong>{{ $vDateRangeLabel }}</strong>.
+          Filter aktif: <strong>{{ $vSelectedGradeLabel }}</strong> &bull; <strong>{{ $vSelectedClassName ? ('Kelas ' . $vSelectedClassName) : 'Semua Kelas' }}</strong> — <strong>{{ $vDateRangeLabel }}</strong>.
         </p>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -719,10 +743,11 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
 
+    const vioGradeLabel = @json($vSelectedGradeLabel);
     const vioClassLabel = @json($vSelectedClassName ? ('Kelas ' . $vSelectedClassName) : 'Semua Kelas');
     const vioPeriodLabel = @json($vDateRangeLabel);
-    const vioSubtitle = `${vioClassLabel} • ${vioPeriodLabel} • Total ${totalCases} kasus`;
-    const vioSlug = `${vioClassLabel}`;
+    const vioSubtitle = `${vioGradeLabel} • ${vioClassLabel} • ${vioPeriodLabel} • Total ${totalCases} kasus`;
+    const vioSlug = `${vioGradeLabel}_${vioClassLabel}`;
 
     document.getElementById('btnDownloadViolationBar')?.addEventListener('click', () => {
       window.EdukaraChartExport?.downloadSingle('violationQuickBarChart', {

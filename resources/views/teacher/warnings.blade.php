@@ -64,17 +64,27 @@
         <div>
           <span class="v-page-kicker"><i class="fa-solid fa-file-circle-exclamation"></i> Tindak Lanjut &amp; Pembinaan</span>
           <h1 class="v-page-title">Surat Peringatan (SP) &amp; Jadwal Pemanggilan</h1>
-          <p class="v-page-subtitle">Terbitkan SP Wali Kelas, SP BK, SP Kesiswaan, atau SP Kepala Sekolah lengkap dengan keterangan, bukti surat, dan tanggal pemanggilan. Otomatis tampil di Dashboard Siswa &amp; Portal Orang Tua.</p>
+          <p class="v-page-subtitle">
+            Kelola 3 tingkat SP: <strong>SP 1 (SP Wali Kelas)</strong>, <strong>SP 2 (SP Kesiswaan)</strong>, dan <strong>SP 3 (SP Kepala Sekolah)</strong> lengkap dengan keterangan, bukti surat, dan tanggal pemanggilan.
+            @if(!empty($canIssueAnySp))
+              <br><span style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;padding:3px 10px;border-radius:999px;font-size:0.78rem;font-weight:700;">
+                <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                Kewenangan Anda: {{ implode(', ', $allowedSpTypes) }}@if(!empty($isSp1Only) && !empty($homeroomClassIds)) (khusus siswa kelas perwalian Anda)@endif
+              </span>
+            @endif
+          </p>
         </div>
-        <div class="v-head-actions">
-          <button type="button" class="v-btn v-btn-primary" id="btnOpenCreateSp">
-            <i class="fa-solid fa-plus" aria-hidden="true"></i>
-            <span>Terbitkan SP Siswa</span>
-          </button>
-        </div>
+        @if(!empty($canIssueAnySp))
+          <div class="v-head-actions">
+            <button type="button" class="v-btn v-btn-primary" id="btnOpenCreateSp">
+              <i class="fa-solid fa-plus" aria-hidden="true"></i>
+              <span>Terbitkan SP Siswa</span>
+            </button>
+          </div>
+        @endif
       </div>
 
-      @if($lateAlertStudents->isNotEmpty())
+      @if(!empty($canIssueAnySp) && $lateAlertStudents->isNotEmpty())
         <section class="sp-alert-card" id="lateAlertBox">
           <div style="display:flex;align-items:flex-start;gap:12px;">
             <i class="fa-solid fa-bell" style="color:#ea580c;font-size:1.2rem;margin-top:3px;"></i>
@@ -127,12 +137,11 @@
         <article class="v-stat-card">
           <div class="v-stat-icon v-stat-icon--amber"><i class="fa-solid fa-layer-group"></i></div>
           <div class="v-stat-meta">
-            <span class="v-stat-label">Wali / BK / Kesiswaan / Kepsek</span>
+            <span class="v-stat-label">SP 1 / SP 2 / SP 3</span>
             <span class="v-stat-value" style="font-size:1.05rem;">
-              {{ $summary['by_type']['sp_wali_kelas'] }} /
-              {{ $summary['by_type']['sp_bk'] }} /
-              {{ $summary['by_type']['sp_kesiswaan'] }} /
-              {{ $summary['by_type']['sp_kepala_sekolah'] }}
+              {{ $summary['by_type']['sp_wali_kelas'] ?? 0 }} /
+              {{ $summary['by_type']['sp_kesiswaan'] ?? 0 }} /
+              {{ $summary['by_type']['sp_kepala_sekolah'] ?? 0 }}
             </span>
           </div>
         </article>
@@ -250,34 +259,38 @@
                       </span>
                     </td>
                     <td>
-                      <div class="v-actions-cell">
-                        <button type="button"
-                                class="v-btn v-btn-warning-outline v-btn-sm btn-edit-sp"
-                                data-id="{{ $wl->id }}"
-                                data-student-label="{{ ($wl->student?->nis ?? '-') . ' — ' . ($wl->student?->full_name ?? '-') . ' (' . ($wl->schoolClass?->name ?? '-') . ')' }}"
-                                data-sp-type="{{ $wl->sp_type }}"
-                                data-letter-number="{{ $wl->letter_number }}"
-                                data-issued-date="{{ $wl->issued_date->format('Y-m-d') }}"
-                                data-summons-date="{{ $wl->summons_date?->format('Y-m-d') }}"
-                                data-summons-time="{{ $wl->summons_time }}"
-                                data-summons-location="{{ $wl->summons_location }}"
-                                data-reason="{{ $wl->reason }}"
-                                data-status="{{ $wl->status }}">
-                          <i class="fa-solid fa-pen"></i><span>Edit</span>
-                        </button>
-                        <form action="{{ route('teacher.warnings.toggle', $wl->id) }}" method="POST">
-                          @csrf @method('PATCH')
-                          <button type="submit" class="v-btn v-btn-outline v-btn-sm" title="{{ $wl->status === 'active' ? 'Tandai Selesai' : 'Aktifkan Kembali' }}">
-                            <i class="fa-solid {{ $wl->status === 'active' ? 'fa-check' : 'fa-rotate-left' }}"></i>
+                      @if(array_key_exists($wl->sp_type, $allowedSpTypes))
+                        <div class="v-actions-cell">
+                          <button type="button"
+                                  class="v-btn v-btn-warning-outline v-btn-sm btn-edit-sp"
+                                  data-id="{{ $wl->id }}"
+                                  data-student-label="{{ ($wl->student?->nis ?? '-') . ' — ' . ($wl->student?->full_name ?? '-') . ' (' . ($wl->schoolClass?->name ?? '-') . ')' }}"
+                                  data-sp-type="{{ $wl->sp_type }}"
+                                  data-letter-number="{{ $wl->letter_number }}"
+                                  data-issued-date="{{ $wl->issued_date->format('Y-m-d') }}"
+                                  data-summons-date="{{ $wl->summons_date?->format('Y-m-d') }}"
+                                  data-summons-time="{{ $wl->summons_time }}"
+                                  data-summons-location="{{ $wl->summons_location }}"
+                                  data-reason="{{ $wl->reason }}"
+                                  data-status="{{ $wl->status }}">
+                            <i class="fa-solid fa-pen"></i><span>Edit</span>
                           </button>
-                        </form>
-                        <form action="{{ route('teacher.warnings.destroy', $wl->id) }}" method="POST" onsubmit="return confirm('Hapus {{ $wl->type_label }} untuk {{ addslashes($wl->student?->full_name ?? 'siswa ini') }}?');">
-                          @csrf @method('DELETE')
-                          <button type="submit" class="v-btn v-btn-danger-outline v-btn-sm" title="Hapus SP">
-                            <i class="fa-solid fa-trash"></i>
-                          </button>
-                        </form>
-                      </div>
+                          <form action="{{ route('teacher.warnings.toggle', $wl->id) }}" method="POST">
+                            @csrf @method('PATCH')
+                            <button type="submit" class="v-btn v-btn-outline v-btn-sm" title="{{ $wl->status === 'active' ? 'Tandai Selesai' : 'Aktifkan Kembali' }}">
+                              <i class="fa-solid {{ $wl->status === 'active' ? 'fa-check' : 'fa-rotate-left' }}"></i>
+                            </button>
+                          </form>
+                          <form action="{{ route('teacher.warnings.destroy', $wl->id) }}" method="POST" onsubmit="return confirm('Hapus {{ $wl->type_label }} untuk {{ addslashes($wl->student?->full_name ?? 'siswa ini') }}?');">
+                            @csrf @method('DELETE')
+                            <button type="submit" class="v-btn v-btn-danger-outline v-btn-sm" title="Hapus SP">
+                              <i class="fa-solid fa-trash"></i>
+                            </button>
+                          </form>
+                        </div>
+                      @else
+                        <span style="color:#94a3b8;font-size:0.78rem;font-weight:600;">Hanya Lihat</span>
+                      @endif
                     </td>
                   </tr>
                 @endforeach
@@ -330,7 +343,7 @@
           <div class="v-field">
             <label for="spTypeInput" class="v-label">Jenis SP <span style="color:#b91c1c;">*</span></label>
             <select id="spTypeInput" name="sp_type" class="v-select" required>
-              @foreach($spTypes as $code => $label)
+              @foreach($allowedSpTypes as $code => $label)
                 <option value="{{ $code }}">{{ $label }}</option>
               @endforeach
             </select>
@@ -471,13 +484,15 @@ document.addEventListener('DOMContentLoaded', function () {
   studentClear.addEventListener('click', () => { selectStudent(null); renderDropdown(''); studentInput.focus(); });
   document.addEventListener('click', e => { if (!combobox.contains(e.target)) studentDropdown.hidden = true; });
 
+  const defaultSpType = @json(array_key_first($allowedSpTypes) ?? 'sp_wali_kelas');
+
   function openCreateModal(prefillStudent, prefillReason) {
     form.action = storeUrl;
     methodInput.value = 'POST';
     titleSpan.textContent = 'Terbitkan Surat Peringatan (SP)';
     studentInput.readOnly = false;
     selectStudent(prefillStudent || null);
-    document.getElementById('spTypeInput').value = 'sp_wali_kelas';
+    document.getElementById('spTypeInput').value = defaultSpType;
     document.getElementById('spLetterNumber').value = '';
     document.getElementById('spIssuedDate').value = defaultDate;
     document.getElementById('spSummonsDate').value = '';

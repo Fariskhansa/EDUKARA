@@ -7,6 +7,7 @@ use App\Models\SchoolClass;
 use App\Models\StudentViolation;
 use App\Models\StudentWarningLetter;
 use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -17,10 +18,20 @@ class TeacherClassRankingController extends Controller
     /**
      * Menampilkan halaman Peringkat & Grafik Akumulasi Semua Kelas di Portal Guru.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
         $user = Auth::user();
         $teacher = $user->teacher;
+
+        if (!$user->hasPermission('attendance.view_all')) {
+            if ($user->hasPermission('violation.view')) {
+                return redirect()->route('teacher.violations');
+            }
+            if (StudentWarningLetter::canUserView($user)) {
+                return redirect()->route('teacher.warnings.index');
+            }
+            return redirect()->route('teacher.profile.index');
+        }
 
         $now = Carbon::now('Asia/Jakarta');
         $currentMonth = $now->format('Y-m');

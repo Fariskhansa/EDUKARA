@@ -46,6 +46,17 @@ class ViolationPointService
     {
         $query->where('student_violations.status', 'recorded');
 
+        if (!empty($filters['month']) && preg_match('/^\d{4}-\d{2}$/', (string) $filters['month'])) {
+            try {
+                $mStart = Carbon::createFromFormat('Y-m-d', $filters['month'] . '-01', 'Asia/Jakarta')->startOfMonth();
+                $mEnd = $mStart->copy()->endOfMonth();
+                $query->where('student_violations.occurred_at', '>=', $mStart)
+                    ->where('student_violations.occurred_at', '<=', $mEnd);
+            } catch (\Throwable $e) {
+                // Abaikan format bulan yang tidak valid
+            }
+        }
+
         if (!empty($filters['start_date'])) {
             $start = Carbon::parse($filters['start_date'], 'Asia/Jakarta')->startOfDay();
             $query->where('student_violations.occurred_at', '>=', $start);
@@ -54,6 +65,13 @@ class ViolationPointService
         if (!empty($filters['end_date'])) {
             $end = Carbon::parse($filters['end_date'], 'Asia/Jakarta')->endOfDay();
             $query->where('student_violations.occurred_at', '<=', $end);
+        }
+
+        if (!empty($filters['grade_level']) && in_array((int) $filters['grade_level'], [10, 11, 12], true)) {
+            $gradeLevel = (int) $filters['grade_level'];
+            $query->whereHas('schoolClass', function (Builder $cq) use ($gradeLevel) {
+                $cq->where('grade_level', $gradeLevel);
+            });
         }
 
         if (!empty($filters['class_id'])) {
@@ -86,6 +104,17 @@ class ViolationPointService
         $query = DB::table('student_violations as sv')
             ->where('sv.status', 'recorded');
 
+        if (!empty($filters['month']) && preg_match('/^\d{4}-\d{2}$/', (string) $filters['month'])) {
+            try {
+                $mStart = Carbon::createFromFormat('Y-m-d', $filters['month'] . '-01', 'Asia/Jakarta')->startOfMonth()->format('Y-m-d H:i:s');
+                $mEnd = Carbon::createFromFormat('Y-m-d', $filters['month'] . '-01', 'Asia/Jakarta')->endOfMonth()->format('Y-m-d H:i:s');
+                $query->where('sv.occurred_at', '>=', $mStart)
+                    ->where('sv.occurred_at', '<=', $mEnd);
+            } catch (\Throwable $e) {
+                // Abaikan format bulan yang tidak valid
+            }
+        }
+
         if (!empty($filters['start_date'])) {
             $start = Carbon::parse($filters['start_date'], 'Asia/Jakarta')->startOfDay()->format('Y-m-d H:i:s');
             $query->where('sv.occurred_at', '>=', $start);
@@ -94,6 +123,11 @@ class ViolationPointService
         if (!empty($filters['end_date'])) {
             $end = Carbon::parse($filters['end_date'], 'Asia/Jakarta')->endOfDay()->format('Y-m-d H:i:s');
             $query->where('sv.occurred_at', '<=', $end);
+        }
+
+        if (!empty($filters['grade_level']) && in_array((int) $filters['grade_level'], [10, 11, 12], true)) {
+            $query->join('classes as cls_grade_filter', 'cls_grade_filter.id', '=', 'sv.class_id')
+                ->where('cls_grade_filter.grade_level', (int) $filters['grade_level']);
         }
 
         if (!empty($filters['class_id'])) {
@@ -280,6 +314,10 @@ class ViolationPointService
             ->where('is_active', true)
             ->orderBy('grade_level')
             ->orderBy('name');
+
+        if (!empty($filters['grade_level']) && in_array((int) $filters['grade_level'], [10, 11, 12], true)) {
+            $classesQuery->where('grade_level', (int) $filters['grade_level']);
+        }
 
         if (!empty($filters['class_id'])) {
             $classesQuery->where('id', (int) $filters['class_id']);

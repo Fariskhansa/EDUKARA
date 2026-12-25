@@ -13,11 +13,25 @@ class ViolationExcelExportService
     /**
      * Menghasilkan nama file .xlsx yang informatif berdasarkan kelas dan periode aktif.
      */
-    public function buildFileName(?SchoolClass $schoolClass, ?string $startDate, ?string $endDate): string
-    {
-        $classSlug = $schoolClass
-            ? preg_replace('/[^A-Za-z0-9]+/', '_', trim($schoolClass->name))
-            : 'Semua_Kelas';
+    public function buildFileName(
+        ?SchoolClass $schoolClass,
+        ?string $startDate,
+        ?string $endDate,
+        ?int $gradeLevel = null,
+        ?string $month = null
+    ): string {
+        if ($schoolClass) {
+            $classSlug = preg_replace('/[^A-Za-z0-9]+/', '_', trim($schoolClass->name));
+        } elseif ($gradeLevel) {
+            $classSlug = match ($gradeLevel) {
+                10 => 'Angkatan_X',
+                11 => 'Angkatan_XI',
+                12 => 'Angkatan_XII',
+                default => "Angkatan_{$gradeLevel}",
+            };
+        } else {
+            $classSlug = 'Semua_Kelas';
+        }
         $classSlug = trim((string) $classSlug, '_');
 
         $monthNames = [
@@ -27,7 +41,10 @@ class ViolationExcelExportService
         ];
 
         $periodSlug = Carbon::now('Asia/Jakarta')->format('Y');
-        if (!empty($startDate) && !empty($endDate)) {
+        if (!empty($month) && preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $mDt = Carbon::createFromFormat('Y-m-d', $month . '-01', 'Asia/Jakarta');
+            $periodSlug = ($monthNames[$mDt->month] ?? $mDt->format('m')) . '_' . $mDt->year;
+        } elseif (!empty($startDate) && !empty($endDate)) {
             $s = Carbon::parse($startDate, 'Asia/Jakarta');
             $e = Carbon::parse($endDate, 'Asia/Jakarta');
             if ($s->year === $e->year && $s->month === $e->month && $s->day === 1 && $e->day === $e->daysInMonth) {
@@ -76,14 +93,25 @@ class ViolationExcelExportService
         ?SchoolClass $schoolClass,
         ?string $startDate,
         ?string $endDate,
-        string $exportedByName
+        string $exportedByName,
+        ?int $gradeLevel = null,
+        ?string $month = null
     ): string {
         if (!class_exists(ZipArchive::class)) {
             throw new RuntimeException('Ekstensi PHP ZipArchive diperlukan untuk ekspor Excel (.xlsx).');
         }
 
-        $periodLabel = $this->formatPeriodLabel($startDate, $endDate);
-        $classLabel = $schoolClass ? "Kelas {$schoolClass->name}" : 'Semua Kelas';
+        $periodLabel = !empty($month) && preg_match('/^\d{4}-\d{2}$/', $month)
+            ? Carbon::createFromFormat('Y-m-d', $month . '-01', 'Asia/Jakarta')->locale('id')->translatedFormat('F Y')
+            : $this->formatPeriodLabel($startDate, $endDate);
+        $classLabel = $schoolClass
+            ? "Kelas {$schoolClass->name}"
+            : ($gradeLevel ? match ($gradeLevel) {
+                10 => 'Angkatan Kelas X',
+                11 => 'Angkatan Kelas XI',
+                12 => 'Angkatan Kelas XII',
+                default => "Angkatan {$gradeLevel}",
+            } : 'Semua Kelas');
         $printedAt = Carbon::now('Asia/Jakarta')->format('d/m/Y H:i') . ' WIB';
         $upperSchoolName = mb_strtoupper(\App\Models\SchoolSetting::schoolProfile()['name']);
 

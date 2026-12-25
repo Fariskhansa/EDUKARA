@@ -88,8 +88,8 @@ class AdminUserController extends Controller
         if (in_array($role->name, ['siswa', 'pj_siswa'], true) && empty($validated['nis'])) {
             return back()->withInput()->withErrors(['nis' => 'NIS wajib diisi saat membuat akun dengan role Siswa / PJ Siswa.']);
         }
-        if (in_array($role->name, ['guru', 'wakasek_kurikulum', 'wakasek_kesiswaan', 'kepala_sekolah'], true) && empty($validated['nip'])) {
-            return back()->withInput()->withErrors(['nip' => 'NIP wajib diisi saat membuat akun Guru / Pimpinan Sekolah.']);
+        if (in_array($role->name, ['guru', 'wali_kelas', 'guru_bk', 'wakasek_kurikulum', 'wakasek_kesiswaan', 'kepala_sekolah'], true) && empty($validated['nip'])) {
+            return back()->withInput()->withErrors(['nip' => 'NIP wajib diisi saat membuat akun Guru / Wali Kelas / Guru BK / Pimpinan Sekolah.']);
         }
 
         $user = DB::transaction(function () use ($validated, $role) {
@@ -130,7 +130,7 @@ class AdminUserController extends Controller
                     'gender' => 'L',
                     'status' => 'aktif',
                 ]);
-            } elseif (in_array($role->name, ['guru', 'wakasek_kurikulum', 'wakasek_kesiswaan', 'kepala_sekolah'], true)) {
+            } elseif (in_array($role->name, ['guru', 'wali_kelas', 'guru_bk', 'wakasek_kurikulum', 'wakasek_kesiswaan', 'kepala_sekolah'], true)) {
                 Teacher::create([
                     'user_id' => $created->id,
                     'nip' => trim((string) $validated['nip']),

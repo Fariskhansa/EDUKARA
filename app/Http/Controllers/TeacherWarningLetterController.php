@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class TeacherWarningLetterController extends Controller
@@ -23,6 +24,17 @@ class TeacherWarningLetterController extends Controller
     {
         $user = Auth::user();
         $teacher = $user->teacher;
+
+        if (!StudentWarningLetter::canUserView($user)) {
+            abort(403, 'Anda tidak memiliki izin mengakses halaman Surat Peringatan (SP).');
+        }
+
+        $allowedSpTypes = StudentWarningLetter::allowedTypesForUser($user);
+        $canIssueAnySp = !empty($allowedSpTypes);
+        $homeroomClassIds = $teacher
+            ? $teacher->homeroomClasses()->where('is_active', true)->pluck('id')->map(fn ($id) => (int) $id)->all()
+            : [];
+        $isSp1Only = (array_keys($allowedSpTypes) === ['sp_wali_kelas']);
 
         $filters = [
             'search' => trim((string) $request->input('search', '')),
@@ -78,7 +90,6 @@ class TeacherWarningLetterController extends Controller
             'resolved' => 0,
             'by_type' => [
                 'sp_wali_kelas' => 0,
-                'sp_bk' => 0,
                 'sp_kesiswaan' => 0,
                 'sp_kepala_sekolah' => 0,
             ],
@@ -119,7 +130,12 @@ class TeacherWarningLetterController extends Controller
             ->map(fn ($v) => (int) $v)
             ->all();
 
-        $studentOptions = $classes
+        // Jika pengguna hanya berwenang menerbitkan SP 1 (Wali Kelas), batasi opsi siswa ke kelas perwaliannya
+        $optionClasses = ($isSp1Only && !empty($homeroomClassIds))
+            ? $classes->whereIn('id', $homeroomClassIds)
+            : $classes;
+
+        $studentOptions = $optionClasses
             ->flatMap(function ($cls) use ($studentPointsMap, $lateCountsMap) {
                 return $cls->enrollments
                     ->map(fn ($e) => $e->student)
@@ -156,6 +172,10 @@ class TeacherWarningLetterController extends Controller
             'warningLetters' => $warningLetters,
             'summary' => $summary,
             'spTypes' => StudentWarningLetter::TYPES,
+            'allowedSpTypes' => $allowedSpTypes,
+            'canIssueAnySp' => $canIssueAnySp,
+            'isSp1Only' => $isSp1Only,
+            'homeroomClassIds' => $homeroomClassIds,
             'studentOptions' => $studentOptions,
             'lateAlertStudents' => $lateAlertStudents,
             'canViewViolation' => $canViewViolation,
@@ -166,9 +186,16 @@ class TeacherWarningLetterController extends Controller
 
     public function store(Request $request): JsonResponse|RedirectResponse
     {
+        $user = Auth::user();
+        $allowedSpTypes = StudentWarningLetter::allowedTypesForUser($user);
+
+        if (empty($allowedSpTypes)) {
+            abort(403, 'Role Anda tidak memiliki kewenangan menerbitkan Surat Peringatan (SP).');
+        }
+
         $validated = $request->validate([
             'student_id' => ['required', 'integer', 'exists:students,id'],
-            'sp_type' => ['required', 'in:sp_wali_kelas,sp_bk,sp_kesiswaan,sp_kepala_sekolah'],
+            'sp_type' => ['required', 'string', Rule::in(array_keys($allowedSpTypes))],
             'letter_number' => ['nullable', 'string', 'max:80'],
             'issued_date' => ['required', 'date'],
             'summons_date' => ['nullable', 'date', 'after_or_equal:issued_date'],
@@ -179,6 +206,7 @@ class TeacherWarningLetterController extends Controller
         ], [
             'student_id.required' => 'Siswa wajib dipilih.',
             'sp_type.required' => 'Jenis SP wajib dipilih.',
+            'sp_type.in' => 'Anda hanya berwenang menerbitkan: ' . implode(', ', $allowedSpTypes) . '.',
             'issued_date.required' => 'Tanggal penerbitan SP wajib diisi.',
             'summons_date.after_or_equal' => 'Tanggal pemanggilan tidak boleh lebih awal dari tanggal SP.',
             'reason.required' => 'Keterangan/alasan SP wajib diisi.',
@@ -187,12 +215,32 @@ class TeacherWarningLetterController extends Controller
         ]);
 
         $student = Student::findOrFail((int) $validated['student_id']);
+        $studentCurrentClass = $student->currentClass();
+
+        // Pembatasan kelas perwalian khusus Wali Kelas (hanya memiliki kewenangan SP 1)
+        $isSp1Only = ($validated['sp_type'] === 'sp_wali_kelas')
+            && !array_key_exists('sp_kesiswaan', $allowedSpTypes)
+            && !array_key_exists('sp_kepala_sekolah', $allowedSpTypes);
+
+        if ($isSp1Only) {
+            $homeroomClassIds = $user->teacher
+                ? $user->teacher->homeroomClasses()->where('is_active', true)->pluck('id')->map(fn ($id) => (int) $id)->all()
+                : [];
+            if (!empty($homeroomClassIds) && (!$studentCurrentClass || !in_array((int) $studentCurrentClass->id, $homeroomClassIds, true))) {
+                $errMsg = 'Wali Kelas hanya dapat menerbitkan SP 1 untuk siswa di kelas perwaliannya.';
+                if ($request->expectsJson()) {
+                    return response()->json(['success' => false, 'message' => $errMsg], 403);
+                }
+                return back()->withInput()->withErrors(['student_id' => $errMsg]);
+            }
+        }
+
         $evidencePath = $this->storeEvidenceFile($request, $student, (string) $validated['issued_date']);
 
-        $warning = DB::transaction(function () use ($validated, $student, $evidencePath) {
+        $warning = DB::transaction(function () use ($validated, $student, $studentCurrentClass, $evidencePath) {
             $created = StudentWarningLetter::create([
                 'student_id' => $student->id,
-                'class_id' => $student->currentClass()?->id,
+                'class_id' => $studentCurrentClass?->id,
                 'sp_type' => $validated['sp_type'],
                 'letter_number' => !empty($validated['letter_number']) ? trim((string) $validated['letter_number']) : null,
                 'issued_date' => $validated['issued_date'],
@@ -229,8 +277,15 @@ class TeacherWarningLetterController extends Controller
 
     public function update(Request $request, StudentWarningLetter $warningLetter): JsonResponse|RedirectResponse
     {
+        $user = Auth::user();
+        $allowedSpTypes = StudentWarningLetter::allowedTypesForUser($user);
+
+        if (!array_key_exists($warningLetter->sp_type, $allowedSpTypes)) {
+            abort(403, 'Anda tidak berwenang mengubah jenis SP ini.');
+        }
+
         $validated = $request->validate([
-            'sp_type' => ['required', 'in:sp_wali_kelas,sp_bk,sp_kesiswaan,sp_kepala_sekolah'],
+            'sp_type' => ['required', 'string', Rule::in(array_keys($allowedSpTypes))],
             'letter_number' => ['nullable', 'string', 'max:80'],
             'issued_date' => ['required', 'date'],
             'summons_date' => ['nullable', 'date', 'after_or_equal:issued_date'],
@@ -240,6 +295,7 @@ class TeacherWarningLetterController extends Controller
             'status' => ['nullable', 'in:active,resolved'],
             'evidence_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
         ], [
+            'sp_type.in' => 'Anda hanya berwenang mengelola: ' . implode(', ', $allowedSpTypes) . '.',
             'summons_date.after_or_equal' => 'Tanggal pemanggilan tidak boleh lebih awal dari tanggal SP.',
             'evidence_file.mimes' => 'File bukti SP harus berformat PDF, JPG, JPEG, PNG, atau WEBP.',
             'evidence_file.max' => 'Ukuran file bukti SP maksimal 5 MB.',
@@ -279,6 +335,13 @@ class TeacherWarningLetterController extends Controller
 
     public function toggleStatus(Request $request, StudentWarningLetter $warningLetter): JsonResponse|RedirectResponse
     {
+        $user = Auth::user();
+        $allowedSpTypes = StudentWarningLetter::allowedTypesForUser($user);
+
+        if (!array_key_exists($warningLetter->sp_type, $allowedSpTypes)) {
+            abort(403, 'Anda tidak berwenang mengubah status jenis SP ini.');
+        }
+
         $newStatus = $warningLetter->status === 'active' ? 'resolved' : 'active';
         $warningLetter->update(['status' => $newStatus]);
 
@@ -296,6 +359,13 @@ class TeacherWarningLetterController extends Controller
 
     public function destroy(Request $request, StudentWarningLetter $warningLetter): JsonResponse|RedirectResponse
     {
+        $user = Auth::user();
+        $allowedSpTypes = StudentWarningLetter::allowedTypesForUser($user);
+
+        if (!array_key_exists($warningLetter->sp_type, $allowedSpTypes)) {
+            abort(403, 'Anda tidak berwenang menghapus jenis SP ini.');
+        }
+
         $name = $warningLetter->student?->full_name ?? '-';
         $typeLabel = $warningLetter->type_label;
 

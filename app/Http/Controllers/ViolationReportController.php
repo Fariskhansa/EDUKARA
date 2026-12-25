@@ -93,18 +93,24 @@ class ViolationReportController extends Controller
             schoolClass: $selectedClass,
             startDate: $filters['start_date'],
             endDate: $filters['end_date'],
-            exportedByName: $exporterName
+            exportedByName: $exporterName,
+            gradeLevel: $filters['grade_level'],
+            month: $filters['month']
         );
 
         $fileName = $excelService->buildFileName(
             schoolClass: $selectedClass,
             startDate: $filters['start_date'],
-            endDate: $filters['end_date']
+            endDate: $filters['end_date'],
+            gradeLevel: $filters['grade_level'],
+            month: $filters['month']
         );
 
         ActivityLog::record('report.violation_exported', Auth::id(), $selectedClass, [
             'start_date' => $filters['start_date'],
             'end_date' => $filters['end_date'],
+            'month' => $filters['month'],
+            'grade_level' => $filters['grade_level'],
             'class_id' => $filters['class_id'],
             'total_rows' => $violations->count(),
             'file_name' => $fileName,
@@ -122,6 +128,8 @@ class ViolationReportController extends Controller
         $validated = $request->validate([
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'month' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],
+            'grade_level' => ['nullable', 'integer', 'in:10,11,12'],
             'class_id' => ['nullable', 'integer', 'exists:classes,id'],
         ], [
             'end_date.after_or_equal' => 'Tanggal akhir tidak boleh lebih awal dari tanggal awal.',
@@ -130,6 +138,8 @@ class ViolationReportController extends Controller
         return [
             'start_date' => $validated['start_date'] ?? null,
             'end_date' => $validated['end_date'] ?? null,
+            'month' => $validated['month'] ?? null,
+            'grade_level' => !empty($validated['grade_level']) ? (int) $validated['grade_level'] : null,
             'class_id' => !empty($validated['class_id']) ? (int) $validated['class_id'] : null,
         ];
     }
