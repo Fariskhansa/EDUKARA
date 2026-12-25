@@ -19,30 +19,6 @@
       gap: 16px;
       margin-bottom: 22px;
     }
-    .parent-info-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
-    }
-    .parent-info-item {
-      background: #f8fafc;
-      border: 1px solid var(--color-border, #e2e8f0);
-      border-radius: 12px;
-      padding: 12px 14px;
-    }
-    .parent-info-label {
-      display: block;
-      font-size: 0.74rem;
-      font-weight: 700;
-      color: var(--color-text-muted, #475569);
-      margin-bottom: 4px;
-    }
-    .parent-info-value {
-      display: block;
-      font-size: 0.95rem;
-      font-weight: 800;
-      color: var(--color-primary-dark, #092540);
-    }
     .v-stat-icon--green {
       background: #dcfce7;
       color: #15803d;
@@ -51,17 +27,13 @@
       .parent-attendance-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
       }
-      .parent-info-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
       .parent-violation-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
     @media (max-width: 640px) {
       .parent-attendance-grid,
-      .parent-violation-grid,
-      .parent-info-grid {
+      .parent-violation-grid {
         grid-template-columns: 1fr;
       }
     }
@@ -113,11 +85,7 @@
   <!-- ============ NAVIGASI PORTAL ORANG TUA (KHUSUS ORANG TUA) ============ -->
   <nav class="violation-subnav-wrap" aria-label="Navigasi Portal Orang Tua">
     <div class="violation-subnav">
-      <a href="#informasiSiswa" class="v-subnav-link is-active">
-        <i class="fa-solid fa-user-graduate" aria-hidden="true"></i>
-        <span>Informasi Siswa</span>
-      </a>
-      <a href="#ringkasanStatistik" class="v-subnav-link">
+      <a href="#ringkasanStatistik" class="v-subnav-link is-active">
         <i class="fa-solid fa-chart-simple" aria-hidden="true"></i>
         <span>Ringkasan Presensi &amp; Pelanggaran</span>
       </a>
@@ -280,57 +248,6 @@
             @endif
           </div>
         </form>
-      </section>
-
-      <!-- B. INFORMASI SISWA -->
-      <section class="v-card" id="informasiSiswa" aria-label="Informasi Siswa">
-        <div class="v-card-head">
-          <div>
-            <h2 class="v-card-title">
-              <i class="fa-solid fa-id-card" aria-hidden="true"></i>
-              Informasi Siswa
-            </h2>
-            <p class="v-card-desc">Identitas kesiswaan aktif berdasarkan NIS yang digunakan saat login.</p>
-          </div>
-          <span class="v-badge v-badge--active">Status: {{ ucfirst($student->status) }}</span>
-        </div>
-
-        <div class="parent-info-grid">
-          <div class="parent-info-item">
-            <span class="parent-info-label">Nama Lengkap Siswa</span>
-            <span class="parent-info-value">{{ $student->full_name }}</span>
-          </div>
-          <div class="parent-info-item">
-            <span class="parent-info-label">Nomor Induk Siswa (NIS)</span>
-            <span class="parent-info-value">{{ $student->nis }}</span>
-          </div>
-          <div class="parent-info-item">
-            <span class="parent-info-label">Kelas &amp; Program</span>
-            <span class="parent-info-value">
-              {{ $currentClass ? ($currentClass->name . ($currentClass->program ? ' • ' . $currentClass->program : '')) : '-' }}
-            </span>
-          </div>
-          <div class="parent-info-item">
-            <span class="parent-info-label">Wali Kelas</span>
-            <span class="parent-info-value">{{ $currentClass?->homeroomTeacher?->full_name ?? '-' }}</span>
-          </div>
-          <div class="parent-info-item">
-            <span class="parent-info-label">NISN</span>
-            <span class="parent-info-value">{{ $student->nisn ?: '-' }}</span>
-          </div>
-          <div class="parent-info-item">
-            <span class="parent-info-label">Tahun Ajaran</span>
-            <span class="parent-info-value">{{ $currentClass?->academicYear?->name ?? '-' }}</span>
-          </div>
-          <div class="parent-info-item">
-            <span class="parent-info-label">Jenis Kelamin</span>
-            <span class="parent-info-value">{{ $student->gender === 'L' ? 'Laki-laki' : ($student->gender === 'P' ? 'Perempuan' : '-') }}</span>
-          </div>
-          <div class="parent-info-item">
-            <span class="parent-info-label">Kontak Wali Terdaftar</span>
-            <span class="parent-info-value">{{ $primaryGuardian?->full_name ?? 'Wali Siswa ' . $schoolName }}</span>
-          </div>
-        </div>
       </section>
 
       <!-- C. RINGKASAN PRESENSI -->
