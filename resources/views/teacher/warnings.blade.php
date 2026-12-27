@@ -84,6 +84,34 @@
         @endif
       </div>
 
+      @if(!empty($canIssueAnySp) && $alpaAlertStudents->isNotEmpty())
+        <section class="sp-alert-card" id="alpaAlertBox" style="background:#fef2f2;border-color:#fca5a5;border-left-color:#dc2626;">
+          <div style="display:flex;align-items:flex-start;gap:12px;">
+            <i class="fa-solid fa-triangle-exclamation" style="color:#dc2626;font-size:1.2rem;margin-top:3px;"></i>
+            <div style="flex:1;">
+              <strong style="color:#991b1b;display:block;margin-bottom:4px;">
+                Pengingat Alpa (&ge; 3 Kali) — {{ $alpaAlertStudents->count() }} Siswa
+              </strong>
+              <p style="margin:0 0 10px;font-size:0.82rem;color:#7f1d1d;">
+                Klik nama siswa di bawah untuk langsung membuka form penerbitan Surat Peringatan (SP) beserta keterangan Alpa:
+              </p>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                @foreach($alpaAlertStudents as $as)
+                  <button type="button"
+                          class="sp-late-pill btn-quick-sp-alpa"
+                          style="border-color:#fca5a5;color:#991b1b;"
+                          data-student-id="{{ $as['id'] }}"
+                          data-alpa-count="{{ $as['alpa_count'] }}">
+                    <i class="fa-solid fa-user-xmark"></i>
+                    <span>{{ $as['full_name'] }} ({{ $as['class_name'] }}) — Alpa {{ $as['alpa_count'] }}x</span>
+                  </button>
+                @endforeach
+              </div>
+            </div>
+          </div>
+        </section>
+      @endif
+
       @if(!empty($canIssueAnySp) && $lateAlertStudents->isNotEmpty())
         <section class="sp-alert-card" id="lateAlertBox">
           <div style="display:flex;align-items:flex-start;gap:12px;">
@@ -441,7 +469,7 @@ document.addEventListener('DOMContentLoaded', function () {
     studentInput.value = `${st.nis} — ${st.full_name} (${st.class_name})`;
     studentClear.hidden = false;
     studentDropdown.hidden = true;
-    studentHint.textContent = `Terpilih: ${st.full_name} • Terlambat: ${st.late_count}x • Poin Pelanggaran: ${st.total_points}`;
+    studentHint.textContent = `Terpilih: ${st.full_name} • Alpa: ${st.alpa_count || 0}x • Terlambat: ${st.late_count || 0}x • Poin Pelanggaran: ${st.total_points}`;
   }
 
   function renderDropdown(query) {
@@ -461,7 +489,7 @@ document.addEventListener('DOMContentLoaded', function () {
       list.forEach(st => {
         const li = document.createElement('li');
         li.className = 'v-combobox-option';
-        li.textContent = `${st.nis} — ${st.full_name} (${st.class_name}) • Terlambat ${st.late_count}x`;
+        li.textContent = `${st.nis} — ${st.full_name} (${st.class_name}) • Alpa ${st.alpa_count || 0}x • Terlambat ${st.late_count || 0}x`;
         li.addEventListener('mousedown', e => {
           e.preventDefault();
           selectStudent(st);
@@ -506,6 +534,13 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   document.getElementById('btnOpenCreateSp')?.addEventListener('click', () => openCreateModal(null, ''));
+
+  document.querySelectorAll('.btn-quick-sp-alpa').forEach(btn => btn.addEventListener('click', () => {
+    const sid = Number(btn.dataset.studentId);
+    const alpaCount = Number(btn.dataset.alpaCount || 0);
+    const st = students.find(s => Number(s.id) === sid) || null;
+    openCreateModal(st, `Tidak hadir tanpa keterangan (Alpa) sebanyak ${alpaCount} kali (mencapai batas 3 kali). Dimohon kehadiran orang tua/wali sesuai tanggal pemanggilan.`);
+  }));
 
   document.querySelectorAll('.btn-quick-sp-late').forEach(btn => btn.addEventListener('click', () => {
     const sid = Number(btn.dataset.studentId);
