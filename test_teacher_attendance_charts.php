@@ -96,7 +96,6 @@ try {
         'name' => 'X-CHART-1',
         'grade_level' => 10,
         'program' => 'Umum',
-        'homeroom_teacher_id' => $teacher->id,
         'is_active' => true,
     ]);
     $createdClassIds[] = $class1->id;

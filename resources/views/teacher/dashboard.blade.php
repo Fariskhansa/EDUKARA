@@ -321,7 +321,9 @@
               <input type="hidden" name="date" value="{{ $selectedDate }}">
 
               <select name="chart_class_id" class="t-select" aria-label="Filter Kelas Grafik" style="width:auto;min-width:155px;padding:7px 10px;font-size:0.82rem;font-weight:700;">
-                <option value="" @selected($attendanceChartData['class_id'] === null)>Semua Kelas</option>
+                @if($classes->count() !== 1)
+                  <option value="" @selected($attendanceChartData['class_id'] === null)>{{ !empty($restrictToHomeroomOnly) ? 'Semua Kelas Perwalian' : 'Semua Kelas' }}</option>
+                @endif
                 @foreach($classes as $cls)
                   <option value="{{ $cls->id }}" @selected((int) $attendanceChartData['class_id'] === (int) $cls->id)>Kelas {{ $cls->name }}</option>
                 @endforeach
@@ -421,10 +423,19 @@
           <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;">
             <div>
               <h2 class="section-heading-action" style="margin-bottom:4px;">
-                <i class="fa-solid fa-clipboard-check text-primary"></i> Pemeriksaan Wali Kelas (Semua Kelas)
+                <i class="fa-solid fa-clipboard-check text-primary"></i>
+                @if(!empty($restrictToHomeroomOnly))
+                  Pemeriksaan &amp; Verifikasi Wali Kelas ({{ $classes->count() }} Kelas Perwalian)
+                @else
+                  Pemeriksaan Wali Kelas (Semua Kelas)
+                @endif
               </h2>
               <p class="section-desc-action">
-                Pilih salah satu kartu kelas di bawah untuk membuka daftar siswa, memilih tanggal pemeriksaan, dan mengoreksi ketidaksesuaian data kehadiran.
+                @if(!empty($restrictToHomeroomOnly))
+                  Menampilkan khusus kelas perwalian Anda. Buka kelas untuk memeriksa, mengoreksi, dan memverifikasi absensi dari PJ Siswa.
+                @else
+                  Pilih salah satu kartu kelas di bawah untuk membuka daftar siswa, memilih tanggal pemeriksaan, dan mengoreksi ketidaksesuaian data kehadiran.
+                @endif
               </p>
             </div>
             <span style="font-size:0.8rem;font-weight:700;color:#475569;background:#f1f5f9;padding:6px 12px;border-radius:8px;">
@@ -533,7 +544,7 @@
                     Kelas {{ $selectedClass->name }} ({{ $activeSummary['total'] }} Siswa) — {{ $selectedDateFormatted }}
                   </h3>
                 </div>
-                <a href="{{ route('teacher.dashboard', ['date' => $selectedDate]) }}#modulPemeriksaanWaliKelas"
+                <a href="{{ route('teacher.dashboard', ['date' => $selectedDate, 'close' => 1]) }}#modulPemeriksaanWaliKelas"
                    class="btn btn-secondary"
                    style="text-decoration:none;font-size:0.8rem;">
                   <i class="fa-solid fa-xmark"></i> Tutup Daftar Kelas

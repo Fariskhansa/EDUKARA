@@ -12,6 +12,7 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\StudentViolation;
 use App\Models\StudentWarningLetter;
+use App\Models\User;
 use App\Models\ViolationCategory;
 use App\Services\ViolationPointService;
 use Carbon\Carbon;
@@ -54,13 +55,18 @@ class TeacherDashboardController extends Controller
             ->locale('id')
             ->translatedFormat('l, d M Y');
 
-        // Ambil seluruh kelas aktif beserta wali kelas dan daftar siswa aktif
+        $scope = $this->resolveHomeroomScope($user);
+        $restrictToHomeroomOnly = $scope['restrict'];
+        $homeroomClassIds = $scope['homeroom_class_ids'];
+
+        // Ambil kelas aktif sesuai cakupan (Wali Kelas: khusus kelas perwaliannya; Guru non-wali/Pimpinan: semua kelas)
         $classes = SchoolClass::with([
             'homeroomTeacher',
             'academicYear',
             'enrollments' => fn ($q) => $q->whereNull('left_at')->with('student'),
         ])
             ->where('is_active', true)
+            ->when($restrictToHomeroomOnly, fn ($q) => $q->whereIn('id', $homeroomClassIds))
             ->orderBy('grade_level')
             ->orderBy('name')
             ->get();
@@ -118,6 +124,9 @@ class TeacherDashboardController extends Controller
 
         // Kelas yang sedang dibuka untuk Pemeriksaan Wali Kelas
         $selectedClassId = $request->input('class_id');
+        if ($restrictToHomeroomOnly && !$request->filled('class_id') && !$request->boolean('close') && $classes->count() === 1) {
+            $selectedClassId = $classes->first()->id;
+        }
         $selectedClass = null;
         $selectedClassRoster = collect();
 
@@ -219,7 +228,7 @@ class TeacherDashboardController extends Controller
 
         $attendanceChartData = [
             'class_id' => $chartClassId,
-            'class_label' => $chartClass ? ('Kelas ' . $chartClass->name) : 'Semua Kelas',
+            'class_label' => $chartClass ? ('Kelas ' . $chartClass->name) : ($restrictToHomeroomOnly ? 'Semua Kelas Perwalian' : 'Semua Kelas'),
             'month' => $rawChartMonth,
             'month_label' => $chartMonthLabel,
             'labels' => ['Hadir', 'Terlambat', 'Sakit', 'Izin', 'Alpa'],
@@ -248,6 +257,7 @@ class TeacherDashboardController extends Controller
             'selectedClass' => $selectedClass,
             'selectedClassRoster' => $selectedClassRoster,
             'canVerifySelectedClass' => $canVerifySelectedClass,
+            'restrictToHomeroomOnly' => $restrictToHomeroomOnly,
             'selectedDate' => $selectedDate,
             'selectedDateFormatted' => $selectedDateFormatted,
             'selectedMonth' => $selectedMonth,
@@ -531,15 +541,22 @@ class TeacherDashboardController extends Controller
     public function exportClassInspection(Request $request)
     {
         $authUser = Auth::user();
-        if (!$authUser->hasPermission('report.export') || !$authUser->hasPermission('attendance.view_all')) {
-            abort(403, 'Anda tidak memiliki izin mengekspor data presensi kelas.');
-        }
+        $scope = $this->resolveHomeroomScope($authUser);
 
         $request->validate([
             'class_id' => ['required', 'exists:classes,id'],
             'month' => ['nullable', 'string', 'regex:/^\d{4}-\d{2}$/'],
             'date' => ['nullable', 'date'],
         ]);
+
+        $targetClassId = (int) $request->input('class_id');
+        if ($scope['restrict']) {
+            if (!in_array($targetClassId, $scope['homeroom_class_ids'], true)) {
+                abort(403, 'Wali Kelas hanya dapat mengekspor data absensi kelas perwaliannya.');
+            }
+        } elseif (!$authUser->hasPermission('report.export') || !$authUser->hasPermission('attendance.view_all')) {
+            abort(403, 'Anda tidak memiliki izin mengekspor data presensi kelas.');
+        }
 
         $now = Carbon::now('Asia/Jakarta');
         $rawMonth = $request->input('month');
@@ -1140,6 +1157,24 @@ class TeacherDashboardController extends Controller
         ]);
 
         return $submission;
+    }
+
+    /**
+     * Menentukan apakah tampilan & ekspor Monitoring Absensi dibatasi khusus kelas perwalian guru.
+     *
+     * @return array{restrict: bool, homeroom_class_ids: array<int, int>}
+     */
+    private function resolveHomeroomScope(User $user): array
+    {
+        $isSchoolLeader = $user->hasRole(['wakasek_kesiswaan', 'wakasek_kurikulum', 'kepala_sekolah', 'admin_sistem']);
+        $homeroomClassIds = $user->teacher
+            ? $user->teacher->homeroomClasses()->where('is_active', true)->pluck('id')->map(fn ($id) => (int) $id)->all()
+            : [];
+
+        return [
+            'restrict' => !$isSchoolLeader && !empty($homeroomClassIds),
+            'homeroom_class_ids' => $homeroomClassIds,
+        ];
     }
 
     /**
