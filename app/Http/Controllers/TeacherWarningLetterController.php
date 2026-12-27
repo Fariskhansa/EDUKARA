@@ -130,30 +130,17 @@ class TeacherWarningLetterController extends Controller
             ->map(fn ($v) => (int) $v)
             ->all();
 
-        // Hitung jumlah Alpa terverifikasi per siswa
-        $alpaCountsMap = AttendanceSubmission::query()
-            ->where('status', '!=', 'pending')
-            ->where(function ($q) {
-                $q->where('attendance_type', 'alpa')
-                    ->orWhere('status', 'rejected');
-            })
-            ->selectRaw('student_id, COUNT(*) as alpa_total')
-            ->groupBy('student_id')
-            ->pluck('alpa_total', 'student_id')
-            ->map(fn ($v) => (int) $v)
-            ->all();
-
         // Jika pengguna hanya berwenang menerbitkan SP 1 (Wali Kelas), batasi opsi siswa ke kelas perwaliannya
         $optionClasses = ($isSp1Only && !empty($homeroomClassIds))
             ? $classes->whereIn('id', $homeroomClassIds)
             : $classes;
 
         $studentOptions = $optionClasses
-            ->flatMap(function ($cls) use ($studentPointsMap, $lateCountsMap, $alpaCountsMap) {
+            ->flatMap(function ($cls) use ($studentPointsMap, $lateCountsMap) {
                 return $cls->enrollments
                     ->map(fn ($e) => $e->student)
                     ->filter(fn ($st) => $st && $st->status === 'aktif')
-                    ->map(function ($st) use ($cls, $studentPointsMap, $lateCountsMap, $alpaCountsMap) {
+                    ->map(function ($st) use ($cls, $studentPointsMap, $lateCountsMap) {
                         return [
                             'id' => (int) $st->id,
                             'nis' => (string) $st->nis,
@@ -162,7 +149,6 @@ class TeacherWarningLetterController extends Controller
                             'class_name' => (string) $cls->name,
                             'total_points' => (int) ($studentPointsMap[$st->id]['total_points'] ?? 0),
                             'late_count' => (int) ($lateCountsMap[$st->id] ?? 0),
-                            'alpa_count' => (int) ($alpaCountsMap[$st->id] ?? 0),
                         ];
                     });
             })
@@ -170,16 +156,10 @@ class TeacherWarningLetterController extends Controller
             ->sortBy('full_name')
             ->values();
 
-        // Siswa yang terlambat lebih dari 3 kali (pengingat cepat penerbitan SP)
+        // Siswa yang terlambat >= 3 kali (pengingat cepat penerbitan SP)
         $lateAlertStudents = $studentOptions
-            ->filter(fn ($opt) => $opt['late_count'] > 3)
+            ->filter(fn ($opt) => $opt['late_count'] >= 3)
             ->sortByDesc('late_count')
-            ->values();
-
-        // Siswa yang Alpa >= 3 kali (pengingat cepat penerbitan SP)
-        $alpaAlertStudents = $studentOptions
-            ->filter(fn ($opt) => $opt['alpa_count'] >= 3)
-            ->sortByDesc('alpa_count')
             ->values();
 
         $canViewViolation = $user->hasPermission('violation.view');
@@ -198,7 +178,6 @@ class TeacherWarningLetterController extends Controller
             'homeroomClassIds' => $homeroomClassIds,
             'studentOptions' => $studentOptions,
             'lateAlertStudents' => $lateAlertStudents,
-            'alpaAlertStudents' => $alpaAlertStudents,
             'canViewViolation' => $canViewViolation,
             'totalViolationsBadge' => $canViewViolation ? StudentViolation::where('status', 'recorded')->count() : 0,
             'activeWarningsBadge' => $summary['active'],

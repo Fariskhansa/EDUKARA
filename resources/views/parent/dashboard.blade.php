@@ -177,16 +177,16 @@
         </section>
       @endif
 
-      @if(($attendanceSummary['alpa'] ?? 0) >= 3)
-        <section id="parentAlpaWarningBanner" role="alert" style="background:#fff7ed;border:2px solid #ea580c;border-left:8px solid #c2410c;border-radius:14px;padding:16px 20px;margin-bottom:20px;box-shadow:0 6px 18px rgba(194,65,12,0.12);">
+      @if(($attendanceSummary['terlambat'] ?? 0) >= 3)
+        <section id="parentLateWarningBanner" role="alert" style="background:#fff7ed;border:2px solid #ea580c;border-left:8px solid #c2410c;border-radius:14px;padding:16px 20px;margin-bottom:20px;box-shadow:0 6px 18px rgba(194,65,12,0.12);">
           <div style="display:flex;align-items:flex-start;gap:12px;">
             <div style="font-size:1.5rem;color:#c2410c;margin-top:2px;"><i class="fa-solid fa-triangle-exclamation"></i></div>
             <div style="flex:1;">
               <h2 style="margin:0 0 4px;font-size:1.05rem;font-weight:800;color:#9a3412;">
-                PERINGATAN KETIDAKHADIRAN ANAK — Alpa {{ $attendanceSummary['alpa'] }} Kali
+                PERINGATAN KETERLAMBATAN ANAK — Terlambat {{ $attendanceSummary['terlambat'] }} Kali
               </h2>
               <p style="margin:0;font-size:0.88rem;color:#7c2d12;">
-                Putra/putri Anda (<strong>{{ $student->full_name }}</strong>) tercatat Alpa sebanyak <strong>{{ $attendanceSummary['alpa'] }} kali</strong> (mencapai batas 3 kali). Mohon segera berkoordinasi dengan Wali Kelas atau Guru BK sebelum diterbitkan Surat Peringatan (SP).
+                Putra/putri Anda (<strong>{{ $student->full_name }}</strong>) tercatat terlambat masuk sekolah sebanyak <strong>{{ $attendanceSummary['terlambat'] }} kali</strong> (mencapai batas 3 kali). Mohon pendampingan orang tua/wali dan koordinasi dengan Wali Kelas atau Guru BK sebelum diterbitkan Surat Peringatan (SP).
               </p>
             </div>
           </div>

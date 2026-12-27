@@ -123,16 +123,16 @@
         </section>
       @endif
 
-      @if(($attendanceSummary['alpa'] ?? 0) >= 3)
-        <section id="alpaWarningBanner" role="alert" style="background:#fff7ed;border:2px solid #ea580c;border-left:8px solid #c2410c;border-radius:14px;padding:16px 20px;margin-bottom:20px;box-shadow:0 6px 18px rgba(194,65,12,0.12);">
+      @if(($attendanceSummary['terlambat'] ?? 0) >= 3)
+        <section id="lateWarningBanner" role="alert" style="background:#fff7ed;border:2px solid #ea580c;border-left:8px solid #c2410c;border-radius:14px;padding:16px 20px;margin-bottom:20px;box-shadow:0 6px 18px rgba(194,65,12,0.12);">
           <div style="display:flex;align-items:flex-start;gap:12px;">
             <div style="font-size:1.5rem;color:#c2410c;margin-top:2px;"><i class="fa-solid fa-triangle-exclamation"></i></div>
             <div style="flex:1;">
               <h2 style="margin:0 0 4px;font-size:1.05rem;font-weight:800;color:#9a3412;">
-                PERINGATAN KETIDAKHADIRAN — Alpa {{ $attendanceSummary['alpa'] }} Kali
+                PERINGATAN KETERLAMBATAN — Terlambat {{ $attendanceSummary['terlambat'] }} Kali
               </h2>
               <p style="margin:0;font-size:0.88rem;color:#7c2d12;">
-                Anda tercatat tidak hadir tanpa keterangan (Alpa) sebanyak <strong>{{ $attendanceSummary['alpa'] }} kali</strong> (mencapai batas 3 kali). Segera hubungi Wali Kelas atau Guru BK karena berpotensi diterbitkan Surat Peringatan (SP).
+                Anda tercatat terlambat masuk sekolah sebanyak <strong>{{ $attendanceSummary['terlambat'] }} kali</strong> (mencapai batas 3 kali). Harap memperbaiki kedisiplinan waktu dan segera berkoordinasi dengan Wali Kelas atau Guru BK karena berpotensi diterbitkan Surat Peringatan (SP).
               </p>
             </div>
           </div>
