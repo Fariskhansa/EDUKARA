@@ -73,6 +73,8 @@ class PjStudentDashboardController extends Controller
         $counts = [
             'total_students' => $classStudents->count(),
             'recorded_count' => 0,
+            'pending_count' => 0,
+            'verified_count' => 0,
             'hadir' => 0,
             'sakit' => 0,
             'izin' => 0,
@@ -85,10 +87,17 @@ class PjStudentDashboardController extends Controller
             /** @var AttendanceSubmission|null $sub */
             $sub = $submissionsByStudent->get($st->id);
             $isRecorded = $sub !== null;
+            $isPending = $sub !== null && $sub->status === 'pending';
+            $isVerified = $sub !== null && $sub->status !== 'pending';
             $effectiveType = $isRecorded ? $this->resolveEffectiveType($sub) : 'hadir';
 
             if ($isRecorded) {
                 $counts['recorded_count']++;
+            }
+            if ($isPending) {
+                $counts['pending_count']++;
+            } elseif ($isVerified) {
+                $counts['verified_count']++;
             }
             if (isset($counts[$effectiveType])) {
                 $counts[$effectiveType]++;
@@ -98,6 +107,8 @@ class PjStudentDashboardController extends Controller
                 'student' => $st,
                 'submission' => $sub,
                 'is_recorded' => $isRecorded,
+                'is_pending' => $isPending,
+                'is_verified' => $isVerified,
                 'attendance_type' => $effectiveType,
                 'notes' => $sub?->notes ?? '',
             ];
@@ -229,14 +240,19 @@ class PjStudentDashboardController extends Controller
                 $notes = $rawNotes !== '' ? mb_substr($rawNotes, 0, 500) : "Dicatat oleh PJ Siswa ({$student->full_name})";
 
                 $isLate = $type === 'terlambat';
-                $dbStatus = $type === 'alpa' ? 'rejected' : 'accepted';
 
                 $existing = AttendanceSubmission::where('student_id', $sid)
                     ->whereDate('submitted_at', $targetDate)
                     ->latest('submitted_at')
                     ->first();
 
-                $fromStatus = $existing ? $existing->status : 'pending';
+                // Jika sudah diverifikasi Wali Kelas dan PJ tidak mengubah status/catatan, pertahankan status verifikasi
+                $unchangedVerified = $existing
+                    && $existing->status !== 'pending'
+                    && $existing->attendance_type === $type
+                    && (string) ($existing->notes ?? '') === $notes;
+                $dbStatus = $unchangedVerified ? $existing->status : 'pending';
+
                 $submittedAt = $existing
                     ? $existing->submitted_at
                     : ($targetDate === $todayDate
@@ -251,12 +267,10 @@ class PjStudentDashboardController extends Controller
                         'is_late' => $isLate,
                         'status' => $dbStatus,
                         'notes' => $notes,
-                        'lock_version' => $existing->lock_version + 1,
+                        'lock_version' => $unchangedVerified ? $existing->lock_version : ($existing->lock_version + 1),
                     ]);
-                    $submission = $existing;
-                    $valAction = 'revise';
                 } else {
-                    $submission = AttendanceSubmission::create([
+                    AttendanceSubmission::create([
                         'uuid' => (string) Str::uuid(),
                         'student_id' => $sid,
                         'class_id' => $pjClass->id,
@@ -280,19 +294,7 @@ class PjStudentDashboardController extends Controller
                         'ip_address' => $request->ip(),
                         'user_agent' => $request->userAgent(),
                     ]);
-                    $valAction = $dbStatus === 'rejected' ? 'reject' : 'accept';
                 }
-
-                AttendanceValidation::create([
-                    'attendance_submission_id' => $submission->id,
-                    'validator_id' => $user->id,
-                    'action' => $valAction,
-                    'from_status' => $fromStatus,
-                    'to_status' => $dbStatus,
-                    'reason' => '[Absensi PJ Siswa] Status: ' . strtoupper($type) . " — {$notes}",
-                    'decided_at' => $now,
-                    'ip_address' => $request->ip(),
-                ]);
 
                 if (isset($counts[$type])) {
                     $counts[$type]++;
@@ -308,7 +310,7 @@ class PjStudentDashboardController extends Controller
         });
 
         $formattedDate = Carbon::parse($targetDate, 'Asia/Jakarta')->locale('id')->translatedFormat('d M Y');
-        $msg = "Absensi Kelas {$pjClass->name} tanggal {$formattedDate} berhasil disimpan ({$counts['hadir']} Hadir, {$counts['sakit']} Sakit, {$counts['izin']} Izin, {$counts['alpa']} Alpa, {$counts['terlambat']} Terlambat).";
+        $msg = "Absensi Kelas {$pjClass->name} tanggal {$formattedDate} berhasil disimpan ({$counts['hadir']} Hadir, {$counts['sakit']} Sakit, {$counts['izin']} Izin, {$counts['alpa']} Alpa, {$counts['terlambat']} Terlambat) dan menunggu verifikasi Wali Kelas sebelum tampil di monitoring akun siswa.";
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -337,20 +339,10 @@ class PjStudentDashboardController extends Controller
         $student = $user->student;
         $pjClass = $student?->managedClass();
 
-        if (!$student || !$pjClass) {
-            $msg = 'Akses ditolak. Akun Anda tidak ditugaskan sebagai PJ Siswa pada kelas aktif mana pun.';
+        $user->load('roles');
+        if (!$student || !$pjClass || !$user->hasRole('pj_siswa')) {
+            $msg = 'Akses ditolak. Akun Anda tidak memiliki role PJ Siswa aktif pada kelas mana pun.';
             abort(403, $msg);
-        }
-
-        // Sinkronisasi defensif: pastikan role RBAC 'pj_siswa' terpasang pada user PJ
-        if (!$user->hasRole('pj_siswa')) {
-            $pjRoleId = Role::where('name', 'pj_siswa')->value('id');
-            if ($pjRoleId) {
-                $user->roles()->syncWithoutDetaching([
-                    $pjRoleId => ['assigned_by' => null, 'assigned_at' => now()],
-                ]);
-                $user->unsetRelation('roles');
-            }
         }
 
         return [$user, $student, $pjClass];

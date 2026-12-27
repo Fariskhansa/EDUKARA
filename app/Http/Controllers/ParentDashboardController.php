@@ -58,7 +58,8 @@ class ParentDashboardController extends Controller
         // A. Statistik & Riwayat Presensi Siswa (Terkunci ke $student->id)
         // ------------------------------------------------------------------
         $attendanceStatsQuery = AttendanceSubmission::query()
-            ->where('student_id', $student->id);
+            ->where('student_id', $student->id)
+            ->where('status', '!=', 'pending');
 
         if (!empty($filters['start_date'])) {
             $attendanceStatsQuery->where(

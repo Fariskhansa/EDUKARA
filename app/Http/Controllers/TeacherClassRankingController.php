@@ -407,6 +407,7 @@ class TeacherClassRankingController extends Controller
         $perStudentAttCounts = [];
         if (!empty($allStudentIdList)) {
             $subQuery = AttendanceSubmission::whereIn('student_id', $allStudentIdList)
+                ->where('status', '!=', 'pending')
                 ->orderBy('submitted_at', 'desc');
 
             if ($start && $end) {

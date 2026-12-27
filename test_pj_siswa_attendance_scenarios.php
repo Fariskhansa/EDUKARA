@@ -100,6 +100,23 @@ try {
     ]);
     $createdTeacherIds[] = $teacher->id;
 
+    $otherTeacherUser = User::create([
+        'name' => 'Guru Lain Uji PJ',
+        'username' => 'guru_lain_pj_' . uniqid(),
+        'password' => Hash::make('situraja123'),
+        'is_active' => true,
+    ]);
+    $createdUserIds[] = $otherTeacherUser->id;
+    $otherTeacherUser->roles()->attach($guruRoleId, ['assigned_by' => $admin->id, 'assigned_at' => now()]);
+
+    $otherTeacher = Teacher::create([
+        'user_id' => $otherTeacherUser->id,
+        'nip' => '199012122020121998',
+        'full_name' => 'Guru Lain Uji PJ',
+        'is_active' => true,
+    ]);
+    $createdTeacherIds[] = $otherTeacher->id;
+
     $classA = SchoolClass::create([
         'academic_year_id' => $activeYear->id,
         'name' => 'X-PJ-A',
@@ -343,38 +360,100 @@ try {
         $subS3 = AttendanceSubmission::where('student_id', $s3->id)->whereDate('submitted_at', $today)->first();
         $subOther = AttendanceSubmission::where('student_id', $sOther->id)->whereDate('submitted_at', $today)->first();
 
-        if (!$subS2 || $subS2->attendance_type !== 'sakit' || $subS2->status !== 'accepted' || $subS2->notes !== 'Demam tinggi') {
-            throw new Exception('Data sakit siswa s2 tidak sesuai.');
+        if (!$subS2 || $subS2->attendance_type !== 'sakit' || $subS2->status !== 'pending' || $subS2->notes !== 'Demam tinggi') {
+            throw new Exception('Data sakit siswa s2 seharusnya tersimpan dengan status pending menunggu verifikasi Wali Kelas.');
         }
-        if (!$subS3 || $subS3->attendance_type !== 'alpa' || $subS3->status !== 'rejected') {
-            throw new Exception('Data alpa siswa s3 tidak sesuai.');
+        if (!$subS3 || $subS3->attendance_type !== 'alpa' || $subS3->status !== 'pending') {
+            throw new Exception('Data alpa siswa s3 seharusnya tersimpan dengan status pending menunggu verifikasi Wali Kelas.');
         }
         if ($subOther !== null) {
             throw new Exception('Keamanan lintas kelas gagal: siswa kelas lain ikut tersimpan!');
         }
-
-        return 'Absensi 4 siswa tersimpan (2 Hadir, 1 Sakit Demam tinggi, 1 Alpa rejected); siswa kelas lain diabaikan.';
-    });
-
-    // 6. Visibilitas lintas portal: Dashboard Siswa & Dashboard Guru menampilkan hasil input PJ Siswa
-    runPjTest('6. Data absensi PJ Siswa langsung tampil di Monitoring Siswa & Dashboard Guru', function () use ($kernel, $app, $s2, $teacherUser, $classA, $today) {
-        Auth::login($s2->user);
-        $studentHtml = sendPjReq($kernel, $app, 'GET', '/dashboard-siswa')->getContent();
-        if (!str_contains($studentHtml, 'Status Kehadiran Hari Ini: Sakit') || !str_contains($studentHtml, 'Demam tinggi')) {
-            throw new Exception('Monitoring Siswa s2 belum menampilkan status Sakit + catatan Demam tinggi.');
+        if (AttendanceValidation::where('attendance_submission_id', $subS2->id)->exists()) {
+            throw new Exception('AttendanceValidation tidak boleh dibuat sebelum Wali Kelas memverifikasi!');
         }
 
+        return 'Absensi 4 siswa tersimpan sebagai pending (menunggu verifikasi Wali Kelas); siswa kelas lain diabaikan.';
+    });
+
+    // 6. Verifikasi Wali Kelas menjadi gerbang sebelum tampil di Monitoring Siswa & Orang Tua
+    runPjTest('6. Absensi PJ tersembunyi sebelum diverifikasi, ditolak bagi guru bukan wali kelas, dan tampil setelah diverifikasi Wali Kelas', function () use ($kernel, $app, $sPj, $s2, $s3, $s4, $teacherUser, $otherTeacherUser, $classA, $today) {
+        // 6a. Sebelum diverifikasi: Monitoring Siswa menampilkan status menunggu, bukan Sakit/Demam tinggi
+        Auth::login($s2->user);
+        $beforeStudentHtml = sendPjReq($kernel, $app, 'GET', '/dashboard-siswa')->getContent();
+        if (str_contains($beforeStudentHtml, 'Status Kehadiran Hari Ini: Sakit') || str_contains($beforeStudentHtml, 'Demam tinggi')) {
+            throw new Exception('Monitoring Siswa s2 seharusnya belum menampilkan hasil absensi sebelum diverifikasi Wali Kelas.');
+        }
+        if (!str_contains($beforeStudentHtml, 'Menunggu Verifikasi Wali Kelas')) {
+            throw new Exception('Monitoring Siswa s2 seharusnya menampilkan indikator Menunggu Verifikasi Wali Kelas.');
+        }
+
+        // 6b. Sebelum diverifikasi: Portal Orang Tua tidak menampilkan catatan pending
+        Auth::logout();
+        $app['session']->driver()->put('parent_student_id', $s2->id);
+        $app['session']->driver()->put('parent_student_nis', $s2->nis);
+        $beforeParentHtml = sendPjReq($kernel, $app, 'GET', '/dashboard-orang-tua')->getContent();
+        if (str_contains($beforeParentHtml, 'Demam tinggi')) {
+            throw new Exception('Portal Orang Tua seharusnya belum menampilkan catatan absensi pending.');
+        }
+        $app['session']->driver()->forget(['parent_student_id', 'parent_student_nis']);
+
+        // 6c. Guru lain (bukan Wali Kelas classA) ditolak 403 saat mencoba memverifikasi classA
+        Auth::login($otherTeacherUser);
+        $denyRes = sendPjReq($kernel, $app, 'POST', '/guru/pemeriksaan-kelas', [
+            'class_id' => $classA->id,
+            'date' => $today,
+            'students' => [
+                $s2->id => ['attendance_type' => 'sakit', 'notes' => 'Demam tinggi'],
+            ],
+        ], true);
+        if ($denyRes->getStatusCode() !== 403) {
+            throw new Exception('Guru yang bukan Wali Kelas seharusnya ditolak 403, dapat HTTP ' . $denyRes->getStatusCode());
+        }
+
+        // 6d. Wali Kelas classA melihat status Menunggu Verifikasi & memverifikasi absensi
         Auth::login($teacherUser);
         $rTeacher = sendPjReq($kernel, $app, 'GET', '/dashboard-guru?class_id=' . $classA->id . '&date=' . $today);
         if ($rTeacher->getStatusCode() !== 200) {
             throw new Exception('GET /dashboard-guru gagal: HTTP ' . $rTeacher->getStatusCode());
         }
         $teacherHtml = $rTeacher->getContent();
-        if (!str_contains($teacherHtml, 'Demam tinggi') || !str_contains($teacherHtml, 'Bima Uji')) {
-            throw new Exception('Dashboard Guru belum menampilkan catatan absensi dari PJ Siswa.');
+        if (!str_contains($teacherHtml, 'Menunggu Verifikasi') || !str_contains($teacherHtml, 'Demam tinggi') || !str_contains($teacherHtml, 'Bima Uji')) {
+            throw new Exception('Dashboard Wali Kelas belum menampilkan antrean Menunggu Verifikasi dari PJ Siswa.');
         }
 
-        return 'Monitoring Siswa & Dashboard Guru sinkron menampilkan status Sakit & catatan Demam tinggi dari PJ Siswa.';
+        $verifyRes = sendPjReq($kernel, $app, 'POST', '/guru/pemeriksaan-kelas', [
+            'class_id' => $classA->id,
+            'date' => $today,
+            'students' => [
+                $sPj->id => ['attendance_type' => 'hadir', 'notes' => 'Terverifikasi'],
+                $s2->id => ['attendance_type' => 'sakit', 'notes' => 'Demam tinggi'],
+                $s3->id => ['attendance_type' => 'alpa', 'notes' => 'Tanpa keterangan'],
+                $s4->id => ['attendance_type' => 'hadir', 'notes' => 'Terverifikasi'],
+            ],
+        ], true);
+        if ($verifyRes->getStatusCode() !== 200) {
+            throw new Exception('Verifikasi Wali Kelas gagal: HTTP ' . $verifyRes->getStatusCode() . ' ' . $verifyRes->getContent());
+        }
+
+        $subS2After = AttendanceSubmission::where('student_id', $s2->id)->whereDate('submitted_at', $today)->first();
+        $subS3After = AttendanceSubmission::where('student_id', $s3->id)->whereDate('submitted_at', $today)->first();
+        if ($subS2After?->status !== 'accepted' || $subS3After?->status !== 'rejected') {
+            throw new Exception('Status DB setelah verifikasi Wali Kelas tidak sesuai (harus accepted/rejected).');
+        }
+        $valLog = AttendanceValidation::where('attendance_submission_id', $subS2After->id)->latest('decided_at')->first();
+        if (!$valLog || $valLog->from_status !== 'pending' || $valLog->to_status !== 'accepted') {
+            throw new Exception('Audit AttendanceValidation dari pending -> accepted tidak tercatat dengan benar.');
+        }
+
+        // 6e. Setelah diverifikasi: Monitoring Siswa menampilkan status Sakit + Demam tinggi
+        Auth::login($s2->user);
+        $afterStudentHtml = sendPjReq($kernel, $app, 'GET', '/dashboard-siswa')->getContent();
+        if (!str_contains($afterStudentHtml, 'Status Kehadiran Hari Ini: Sakit') || !str_contains($afterStudentHtml, 'Demam tinggi')) {
+            throw new Exception('Monitoring Siswa s2 belum menampilkan status Sakit + Demam tinggi setelah diverifikasi Wali Kelas.');
+        }
+
+        return 'Gerbang verifikasi Wali Kelas bekerja: pending tersembunyi di Siswa/Orang Tua, guru non-wali ditolak (403), setelah diverifikasi langsung tampil (accepted/rejected + audit pending->accepted).';
     });
 
     // 7. Navigasi 2 halaman khusus akun PJ Siswa yang juga punya role siswa

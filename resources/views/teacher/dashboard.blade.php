@@ -447,12 +447,22 @@
                       <span style="font-size:0.725rem;font-weight:700;color:#0369a1;background:#e0f2fe;padding:2px 8px;border-radius:99px;">
                         Tingkat {{ $cls->grade_level }} • {{ $cls->program ?? 'Reguler' }}
                       </span>
+                      @if($cls->homeroom_teacher_id && (int) $cls->homeroom_teacher_id === (int) $teacher->id)
+                        <span style="font-size:0.7rem;font-weight:800;color:#1e40af;background:#dbeafe;padding:2px 8px;border-radius:99px;margin-left:4px;">
+                          Wali Kelas Anda
+                        </span>
+                      @endif
                       <h3 style="margin:8px 0 2px;font-size:1.25rem;font-weight:800;color:#092540;">
                         Kelas {{ $cls->name }}
                       </h3>
                       <span style="font-size:0.775rem;color:#64748b;display:block;">
                         Wali Kelas: <strong>{{ $cls->homeroomTeacher?->full_name ?? '-' }}</strong>
                       </span>
+                      @if(($cnt['pending'] ?? 0) > 0)
+                        <span style="display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-size:0.72rem;font-weight:800;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;padding:2px 8px;border-radius:99px;">
+                          <i class="fa-solid fa-hourglass-half"></i> Menunggu Verifikasi: {{ $cnt['pending'] }}
+                        </span>
+                      @endif
                     </div>
                     <span style="font-size:0.75rem;font-weight:800;color:#092540;background:#f1f5f9;padding:4px 10px;border-radius:8px;white-space:nowrap;">
                       {{ $cnt['total'] }} Siswa
@@ -581,6 +591,13 @@
                 </div>
               </div>
 
+              @if(($activeSummary['pending'] ?? 0) > 0)
+                <div role="status" style="display:flex;align-items:center;gap:10px;background:#fffbeb;border:1.5px solid #fcd34d;border-left:5px solid #d97706;color:#92400e;padding:10px 14px;border-radius:10px;margin-bottom:14px;font-size:0.84rem;font-weight:700;">
+                  <i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>
+                  <span>Terdapat {{ $activeSummary['pending'] }} data absensi dari PJ Siswa yang menunggu verifikasi Wali Kelas. Periksa atau koreksi jika perlu, lalu klik <strong>Verifikasi &amp; Simpan</strong> agar masuk ke akun siswa.</span>
+                </div>
+              @endif
+
               <!-- FORM PEMERIKSAAN & KOREKSI SISWA KELAS TERPILIH -->
               <form action="{{ route('teacher.attendance.inspect') }}" method="POST" id="formPemeriksaanKelas">
                 @csrf
@@ -610,6 +627,11 @@
                           <td>
                             <strong style="color:#092540;display:block;">{{ $st->full_name }}</strong>
                             <span style="font-size:0.75rem;color:#64748b;">NIS: {{ $st->nis }}</span>
+                            @if(!empty($item['is_pending']))
+                              <span style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:0.68rem;font-weight:800;color:#92400e;background:#fef3c7;border:1px solid #fcd34d;padding:2px 7px;border-radius:99px;">Menunggu Verifikasi</span>
+                            @elseif(!empty($item['is_verified']))
+                              <span style="display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:0.68rem;font-weight:800;color:#166534;background:#dcfce7;border:1px solid #86efac;padding:2px 7px;border-radius:99px;">Terverifikasi</span>
+                            @endif
                           </td>
                           <td>
                             @if($sub)
@@ -662,15 +684,22 @@
                 </div>
 
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px;">
-                  <span style="font-size:0.8rem;color:#475569;">
-                    <i class="fa-solid fa-circle-info text-primary"></i>
-                    Ubah status atau isi catatan pada baris siswa jika terdapat ketidaksesuaian, lalu klik tombol simpan.
-                  </span>
-                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                    <button type="submit" class="btn btn-action-primary" style="background:#092540;padding:12px 24px;">
-                      <i class="fa-solid fa-clipboard-check"></i> Simpan Pemeriksaan Kelas {{ $selectedClass->name }}
-                    </button>
-                  </div>
+                  @if(!empty($canVerifySelectedClass))
+                    <span style="font-size:0.8rem;color:#475569;">
+                      <i class="fa-solid fa-circle-info text-primary"></i>
+                      Ubah status atau isi catatan pada baris siswa jika terdapat ketidaksesuaian, lalu klik tombol verifikasi agar data masuk ke akun siswa.
+                    </span>
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                      <button type="submit" class="btn btn-action-primary" style="background:#092540;padding:12px 24px;">
+                        <i class="fa-solid fa-clipboard-check"></i> Verifikasi &amp; Simpan Pemeriksaan Kelas {{ $selectedClass->name }}
+                      </button>
+                    </div>
+                  @else
+                    <span style="font-size:0.82rem;font-weight:700;color:#92400e;background:#fffbeb;border:1px solid #fcd34d;padding:8px 14px;border-radius:8px;">
+                      <i class="fa-solid fa-lock"></i>
+                      Mode Lihat Saja — Hanya Wali Kelas {{ $selectedClass->name }} ({{ $selectedClass->homeroomTeacher?->full_name }}) yang dapat memverifikasi absensi kelas ini.
+                    </span>
+                  @endif
                 </div>
               </form>
             </div>

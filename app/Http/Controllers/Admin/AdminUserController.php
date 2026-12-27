@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\ClassOfficer;
 use App\Models\Guardian;
 use App\Models\Role;
+use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\StudentViolation;
 use App\Models\Teacher;
@@ -172,6 +174,13 @@ class AdminUserController extends Controller
             'role_ids' => ['required', 'array', 'min:1'],
             'role_ids.*' => ['integer', 'exists:roles,id'],
             'is_active' => ['nullable', 'boolean'],
+        ], [
+            'name.required' => 'Nama lengkap wajib diisi.',
+            'username.unique' => 'Username sudah digunakan akun lain.',
+            'email.email' => 'Format email tidak valid.',
+            'email.unique' => 'Email sudah terdaftar pada akun lain.',
+            'role_ids.required' => 'Pilih minimal 1 role untuk pengguna.',
+            'role_ids.min' => 'Pilih minimal 1 role untuk pengguna.',
         ]);
 
         $newRoleIds = array_map('intval', $validated['role_ids']);
@@ -205,6 +214,23 @@ class AdminUserController extends Controller
                 $syncPayload[$rid] = ['assigned_by' => Auth::id(), 'assigned_at' => now()];
             }
             $user->roles()->sync($syncPayload);
+            $user->unsetRelation('roles');
+
+            // Sinkronisasi pencabutan role pj_siswa dengan tabel class_officers agar tidak terpasang ulang otomatis
+            $pjRoleId = Role::where('name', 'pj_siswa')->value('id');
+            if ($pjRoleId && $user->student && !in_array((int) $pjRoleId, $newRoleIds, true)) {
+                ClassOfficer::where('student_id', $user->student->id)
+                    ->where('position', 'pj_kelas')
+                    ->delete();
+            }
+
+            // Sinkronisasi pencabutan role wali_kelas dengan penugasan homeroom_teacher_id pada kelas aktif
+            $waliRoleId = Role::where('name', 'wali_kelas')->value('id');
+            if ($waliRoleId && $user->teacher && !in_array((int) $waliRoleId, $newRoleIds, true)) {
+                SchoolClass::where('homeroom_teacher_id', $user->teacher->id)
+                    ->where('is_active', true)
+                    ->update(['homeroom_teacher_id' => null]);
+            }
 
             if ($user->teacher) {
                 $user->teacher->update(['full_name' => $user->name, 'is_active' => $isActive]);
@@ -220,8 +246,17 @@ class AdminUserController extends Controller
         });
 
         $msg = "Data pengguna '{$user->name}' berhasil diperbarui.";
-        return $request->expectsJson()
-            ? response()->json(['message' => $msg])
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $msg]);
+        }
+
+        $returnUrl = trim((string) $request->input('_return_url', ''));
+        $baseUsersUrl = url('/admin/pengguna');
+        $isSafeReturn = $returnUrl !== ''
+            && (str_starts_with($returnUrl, $baseUsersUrl) || str_starts_with($returnUrl, '/admin/pengguna'));
+
+        return $isSafeReturn
+            ? redirect()->to($returnUrl)->with('status', $msg)
             : redirect()->route('admin.users.index')->with('status', $msg);
     }
 
@@ -255,7 +290,7 @@ class AdminUserController extends Controller
 
     public function resetCredentials(Request $request, User $user): JsonResponse|RedirectResponse
     {
-        if ($user->hasRole(['siswa', 'pj_siswa']) && !$user->hasRole(['guru', 'admin_sistem', 'wakasek_kurikulum', 'wakasek_kesiswaan', 'kepala_sekolah'])) {
+        if ($user->hasRole(['siswa', 'pj_siswa']) && !$user->hasRole(['guru', 'wali_kelas', 'guru_bk', 'admin_sistem', 'wakasek_kurikulum', 'wakasek_kesiswaan', 'kepala_sekolah'])) {
             $user->update(['password' => null]);
             ActivityLog::record('admin.user.reset_credentials', Auth::id(), $user, ['method' => 'nis_only']);
             $msg = "Kredensial siswa '{$user->name}' disinkronkan (login menggunakan NIS tanpa password).";

@@ -164,10 +164,27 @@
                   </div>
                   <h2 class="status-heading">Status Kehadiran Hari Ini: {{ $todayMeta['label'] }}</h2>
                   <p class="status-desc">
-                    Data kehadiran hari ini dicatat oleh PJ Siswa atau Wali Kelas.
+                    Data kehadiran hari ini telah diverifikasi oleh Wali Kelas.
                     @if(!empty($todaySubmission->notes))
                       Keterangan: <em>{{ $todaySubmission->notes }}</em>
                     @endif
+                  </p>
+                </div>
+              </div>
+            @elseif(!empty($todayPendingSubmission))
+              <div class="status-indicator status-indicator--notyet">
+                <div class="status-icon-wrap status-icon-wrap--warning">
+                  <i class="fa-solid fa-hourglass-half"></i>
+                </div>
+                <div class="status-text-wrap">
+                  <div class="status-header-line">
+                    <span class="status-pill status-pill--warning">
+                      <i class="fa-solid fa-clock"></i> Menunggu Verifikasi Wali Kelas
+                    </span>
+                  </div>
+                  <h2 class="status-heading">Absensi Hari Ini Sedang Menunggu Verifikasi Wali Kelas</h2>
+                  <p class="status-desc">
+                    Absensi kelas Anda hari ini sudah dicatat oleh PJ Siswa dan sedang menunggu verifikasi Wali Kelas. Data kehadiran akan otomatis masuk ke akun Anda setelah diverifikasi.
                   </p>
                 </div>
               </div>

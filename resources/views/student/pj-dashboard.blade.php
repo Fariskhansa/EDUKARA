@@ -144,9 +144,12 @@
               <i class="fa-solid fa-users-viewfinder"></i> Daftar Kehadiran Siswa Kelas {{ $pjClass->name }}
             </h2>
             <p class="v-card-desc">
-              @if($isSavedForDate)
-                <span class="v-badge" style="background:#dcfce7;color:#166534;">Sudah Disimpan</span>
-                Absensi tanggal {{ $selectedDateFormatted }} sudah tercatat ({{ $counts['recorded_count'] }} siswa). Anda masih dapat memperbarui jika ada perubahan.
+              @if(($counts['pending_count'] ?? 0) > 0)
+                <span class="v-badge" style="background:#fef3c7;color:#92400e;">Menunggu Verifikasi Wali Kelas ({{ $counts['pending_count'] }} siswa)</span>
+                Absensi tanggal {{ $selectedDateFormatted }} sudah dikirim ke Wali Kelas. Data akan tampil di akun siswa setelah diverifikasi Wali Kelas.
+              @elseif($isSavedForDate)
+                <span class="v-badge" style="background:#dcfce7;color:#166534;">Sudah Diverifikasi Wali Kelas</span>
+                Absensi tanggal {{ $selectedDateFormatted }} telah diverifikasi ({{ $counts['verified_count'] }} siswa). Perubahan baru akan meminta verifikasi ulang Wali Kelas.
               @else
                 <span class="v-badge" style="background:#e0f2fe;color:#075985;">Belum Disimpan — Default Semua Hadir</span>
                 Cukup ubah status siswa yang tidak hadir, lalu klik tombol <strong>Simpan Absensi Kelas {{ $pjClass->name }}</strong>.
@@ -203,6 +206,11 @@
                       <td>
                         <span class="v-student-name">{{ $st->full_name }}</span>
                         <span class="v-student-nis">NIS: {{ $st->nis }}</span>
+                        @if(!empty($item['is_pending']))
+                          <span class="v-badge" style="background:#fef3c7;color:#92400e;font-size:0.68rem;padding:2px 7px;margin-top:4px;display:inline-flex;">Menunggu Verifikasi</span>
+                        @elseif(!empty($item['is_verified']))
+                          <span class="v-badge" style="background:#dcfce7;color:#166534;font-size:0.68rem;padding:2px 7px;margin-top:4px;display:inline-flex;">Terverifikasi</span>
+                        @endif
                       </td>
                       <td>
                         <div class="pj-status-group" role="radiogroup" aria-label="Status kehadiran {{ $st->full_name }}">
@@ -234,7 +242,7 @@
 
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0;">
               <span style="font-size:0.82rem;color:#475569;">
-                <i class="fa-solid fa-circle-info"></i> Absensi yang disimpan otomatis langsung masuk ke Monitoring Siswa, Portal Orang Tua, dan Dashboard Wali Kelas.
+                <i class="fa-solid fa-circle-info"></i> Absensi yang disimpan akan dikirim ke Wali Kelas untuk diverifikasi terlebih dahulu sebelum masuk ke Monitoring Siswa &amp; Portal Orang Tua.
               </span>
               <button type="submit" class="v-btn v-btn-primary" style="padding:11px 22px;font-size:0.92rem;">
                 <i class="fa-solid fa-floppy-disk"></i><span>Simpan Absensi Kelas {{ $pjClass->name }}</span>

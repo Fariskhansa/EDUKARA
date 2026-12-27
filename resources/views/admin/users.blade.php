@@ -187,6 +187,7 @@
     </div>
     <form id="editUserForm" method="POST">
       @csrf @method('PUT')
+      <input type="hidden" name="_return_url" value="{{ request()->fullUrl() }}">
       <div class="v-modal-body">
         <div class="v-field"><label class="v-label">Nama Lengkap *</label><input type="text" id="euName" name="name" class="v-input" required></div>
         <div class="v-field"><label class="v-label">Username</label><input type="text" id="euUsername" name="username" class="v-input"></div>
@@ -200,6 +201,7 @@
               </label>
             @endforeach
           </div>
+          <div id="euRoleError" style="display:none;color:#b91c1c;font-size:0.8rem;font-weight:700;margin-top:4px;">Pilih minimal 1 role untuk pengguna.</div>
         </div>
         <div class="v-field">
           <label class="v-label">Status Akun</label>
@@ -224,12 +226,25 @@ document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', closeAll));
   [addM, editM].forEach(m => m.addEventListener('click', e => { if (e.target === m) closeAll(); }));
   document.getElementById('btnAddUser')?.addEventListener('click', () => addM.classList.add('is-open'));
+  const editForm = document.getElementById('editUserForm');
+  const euRoleError = document.getElementById('euRoleError');
+  document.querySelectorAll('.eu-role-cb').forEach(cb => cb.addEventListener('change', () => {
+    if (euRoleError) euRoleError.style.display = 'none';
+  }));
+  editForm?.addEventListener('submit', e => {
+    const checkedCount = editForm.querySelectorAll('.eu-role-cb:checked').length;
+    if (checkedCount === 0) {
+      e.preventDefault();
+      if (euRoleError) euRoleError.style.display = 'block';
+    }
+  });
   document.querySelectorAll('.btn-edit-user').forEach(btn => btn.addEventListener('click', () => {
-    document.getElementById('editUserForm').action = @json(url('/admin/pengguna')) + '/' + btn.dataset.id;
+    editForm.action = '/admin/pengguna/' + btn.dataset.id;
     document.getElementById('euName').value = btn.dataset.name || '';
     document.getElementById('euUsername').value = btn.dataset.username || '';
     document.getElementById('euEmail').value = btn.dataset.email || '';
     document.getElementById('euActive').value = btn.dataset.active || '1';
+    if (euRoleError) euRoleError.style.display = 'none';
     const roleIds = JSON.parse(btn.dataset.roles || '[]').map(String);
     document.querySelectorAll('.eu-role-cb').forEach(cb => { cb.checked = roleIds.includes(String(cb.value)); });
     editM.classList.add('is-open');

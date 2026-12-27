@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\AttendancePeriod;
 use App\Models\AttendanceSession;
 use App\Models\AttendanceSubmission;
@@ -87,10 +88,14 @@ class TeacherDashboardController extends Controller
                 'terlambat' => 0,
                 'izin_sakit' => 0,
                 'belum_alpa' => 0,
+                'pending' => 0,
             ];
 
             foreach ($classStudents as $st) {
                 $sub = $submissionsOnDate->get($st->id);
+                if ($sub && $sub->status === 'pending') {
+                    $counts['pending']++;
+                }
                 $effType = $this->resolveEffectiveType($sub);
 
                 if ($effType === 'hadir') {
@@ -116,14 +121,20 @@ class TeacherDashboardController extends Controller
         $selectedClass = null;
         $selectedClassRoster = collect();
 
+        $canVerifySelectedClass = false;
         if ($selectedClassId && isset($classSummaries[(int) $selectedClassId])) {
             $summary = $classSummaries[(int) $selectedClassId];
             $selectedClass = $summary['class'];
+            $canVerifySelectedClass = $selectedClass->homeroom_teacher_id !== null
+                ? ((int) ($teacher?->id) === (int) $selectedClass->homeroom_teacher_id)
+                : ($user->hasPermission('attendance.validate') || $user->hasPermission('attendance.revise_decision'));
             $selectedClassRoster = $summary['students']->map(function ($st) use ($submissionsOnDate) {
                 $sub = $submissionsOnDate->get($st->id);
                 return [
                     'student' => $st,
                     'submission' => $sub,
+                    'is_pending' => $sub && $sub->status === 'pending',
+                    'is_verified' => $sub && $sub->status !== 'pending',
                     'effective_type' => $this->resolveEffectiveType($sub),
                     'submitted_time' => $sub ? Carbon::parse($sub->submitted_at)->timezone('Asia/Jakarta')->format('H:i') . ' WIB' : null,
                     'distance_m' => $sub && $sub->distance_from_school_m !== null ? (int) round($sub->distance_from_school_m) : null,
@@ -184,6 +195,7 @@ class TeacherDashboardController extends Controller
 
         if (!empty($chartStudentIds)) {
             $chartSubs = AttendanceSubmission::whereIn('student_id', $chartStudentIds)
+                ->where('status', '!=', 'pending')
                 ->whereDate('submitted_at', '>=', $chartMonthStart->toDateString())
                 ->whereDate('submitted_at', '<=', $chartMonthEnd->toDateString())
                 ->orderBy('submitted_at', 'desc')
@@ -235,6 +247,7 @@ class TeacherDashboardController extends Controller
             'classSummaries' => $classSummaries,
             'selectedClass' => $selectedClass,
             'selectedClassRoster' => $selectedClassRoster,
+            'canVerifySelectedClass' => $canVerifySelectedClass,
             'selectedDate' => $selectedDate,
             'selectedDateFormatted' => $selectedDateFormatted,
             'selectedMonth' => $selectedMonth,
@@ -437,7 +450,17 @@ class TeacherDashboardController extends Controller
         ]);
 
         $classId = (int) $validated['class_id'];
-        $schoolClass = SchoolClass::findOrFail($classId);
+        $schoolClass = SchoolClass::with('homeroomTeacher')->findOrFail($classId);
+
+        if ($schoolClass->homeroom_teacher_id !== null) {
+            if ((int) ($authUser->teacher?->id) !== (int) $schoolClass->homeroom_teacher_id) {
+                $err = "Hanya Wali Kelas {$schoolClass->name} ({$schoolClass->homeroomTeacher?->full_name}) yang berwenang memverifikasi absensi kelas ini.";
+                return $request->expectsJson()
+                    ? response()->json(['success' => false, 'message' => $err], 403)
+                    : back()->withErrors(['class_id' => $err]);
+            }
+        }
+
         $targetDate = Carbon::parse($validated['date'], 'Asia/Jakarta')->toDateString();
         $savedCount = 0;
 
@@ -475,8 +498,13 @@ class TeacherDashboardController extends Controller
             $savedCount++;
         }
 
+        ActivityLog::record('teacher.attendance.verified', Auth::id(), $schoolClass, [
+            'date' => $targetDate,
+            'verified_count' => $savedCount,
+        ]);
+
         $formattedDate = Carbon::parse($targetDate, 'Asia/Jakarta')->locale('id')->translatedFormat('d M Y');
-        $msg = "Hasil pemeriksaan dan koreksi kehadiran Kelas {$schoolClass->name} untuk tanggal {$formattedDate} ({$savedCount} data siswa) berhasil disimpan.";
+        $msg = "Absensi Kelas {$schoolClass->name} tanggal {$formattedDate} ({$savedCount} siswa) berhasil diverifikasi oleh Wali Kelas dan kini sudah masuk ke monitoring akun siswa & orang tua.";
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -595,8 +623,9 @@ class TeacherDashboardController extends Controller
 
         $studentIds = $classStudents->pluck('id')->all();
 
-        // Ambil seluruh data presensi siswa kelas tersebut pada bulan terpilih
+        // Ambil seluruh data presensi terverifikasi siswa kelas tersebut pada bulan terpilih
         $monthlySubmissions = AttendanceSubmission::whereIn('student_id', $studentIds)
+            ->where('status', '!=', 'pending')
             ->whereDate('submitted_at', '>=', $monthStart->toDateString())
             ->whereDate('submitted_at', '<=', $monthEnd->toDateString())
             ->orderBy('submitted_at', 'desc')
@@ -1068,7 +1097,9 @@ class TeacherDashboardController extends Controller
                 'lock_version' => $existing->lock_version + 1,
             ]);
             $submission = $existing;
-            $valAction = 'revise';
+            $valAction = ($fromStatus === 'pending')
+                ? ($dbStatus === 'rejected' ? 'reject' : 'accept')
+                : 'revise';
         } else {
             $submission = AttendanceSubmission::create([
                 'uuid' => (string) Str::uuid(),

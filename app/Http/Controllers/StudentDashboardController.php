@@ -56,13 +56,19 @@ class StudentDashboardController extends Controller
         $nameParts = explode(' ', trim($student->full_name));
         $firstName = $nameParts[0] ?? $student->full_name;
 
-        // Cek status kehadiran hari ini (zona waktu WIB)
+        // Cek status kehadiran hari ini yang sudah diverifikasi Wali Kelas (zona waktu WIB)
         $now = now()->timezone('Asia/Jakarta');
         $today = $now->toDateString();
         $todaySubmission = $student->submissions()
             ->whereDate('submitted_at', $today)
+            ->where('status', '!=', 'pending')
             ->latest('submitted_at')
             ->first();
+
+        $todayPendingSubmission = $student->submissions()
+            ->whereDate('submitted_at', $today)
+            ->where('status', 'pending')
+            ->exists();
 
         // Format tanggal hari ini dalam Bahasa Indonesia ringkas (Contoh: "Selasa, 17 Nov 2026")
         $currentDateFormatted = $now->locale('id')->translatedFormat('l, d M Y');
@@ -87,6 +93,7 @@ class StudentDashboardController extends Controller
             ->get();
 
         $allAttendance = $student->submissions()
+            ->where('status', '!=', 'pending')
             ->latest('submitted_at')
             ->get();
 
@@ -137,6 +144,7 @@ class StudentDashboardController extends Controller
             'pjClass' => $pjClass,
             'hasStudentRole' => $hasStudentRole,
             'todaySubmission' => $todaySubmission,
+            'todayPendingSubmission' => $todayPendingSubmission,
             'todayEffectiveType' => $todaySubmission ? $this->resolveEffectiveType($todaySubmission) : null,
             'currentDateFormatted' => $currentDateFormatted,
             'academicYearShort' => $academicYearShort,
